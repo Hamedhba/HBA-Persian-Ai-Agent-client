@@ -1,0 +1,123 @@
+package com.example.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AppDao {
+    // Conversations
+    @Query("SELECT * FROM conversations ORDER BY isPinned DESC, updatedAtMs DESC")
+    fun observeConversations(): Flow<List<ConversationEntity>>
+
+    @Query("SELECT * FROM conversations ORDER BY isPinned DESC, updatedAtMs DESC")
+    suspend fun getAllConversationsOnce(): List<ConversationEntity>
+
+    @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
+    suspend fun getConversation(id: String): ConversationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertConversation(conversation: ConversationEntity)
+
+    @Query("DELETE FROM conversations WHERE id = :id")
+    suspend fun deleteConversation(id: String)
+
+    @Query("DELETE FROM conversations")
+    suspend fun deleteAllConversations()
+
+    // Messages
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestampMs ASC")
+    fun observeMessages(conversationId: String): Flow<List<MessageEntity>>
+
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY timestampMs ASC")
+    suspend fun getMessagesOnce(conversationId: String): List<MessageEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMessage(message: MessageEntity)
+
+    @Query("DELETE FROM messages WHERE conversationId = :conversationId")
+    suspend fun clearConversationMessages(conversationId: String)
+
+    @Query("DELETE FROM messages WHERE conversationId = :conversationId AND timestampMs >= :fromTimestampMs")
+    suspend fun deleteMessagesFrom(conversationId: String, fromTimestampMs: Long)
+
+    // Providers
+    @Query("SELECT * FROM providers ORDER BY priority ASC, name ASC")
+    fun observeProviders(): Flow<List<ProviderEntity>>
+
+    @Query("SELECT * FROM providers ORDER BY priority ASC, name ASC")
+    suspend fun getProvidersOnce(): List<ProviderEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProvider(provider: ProviderEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProviders(providers: List<ProviderEntity>)
+
+    @Query("DELETE FROM providers WHERE id = :id")
+    suspend fun deleteProvider(id: String)
+
+    @Transaction
+    suspend fun setDefaultProvider(providerId: String) {
+        clearDefaultProviderFlags()
+        markDefaultProvider(providerId)
+    }
+
+    @Query("UPDATE providers SET isDefault = 0")
+    suspend fun clearDefaultProviderFlags()
+
+    @Query("UPDATE providers SET isDefault = 1 WHERE id = :providerId")
+    suspend fun markDefaultProvider(providerId: String)
+
+    // Models
+    @Query("SELECT * FROM models ORDER BY providerId ASC, id ASC")
+    fun observeModels(): Flow<List<ModelEntity>>
+
+    @Query("SELECT * FROM models WHERE providerId = :providerId ORDER BY id ASC")
+    suspend fun getModelsForProvider(providerId: String): List<ModelEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertModels(models: List<ModelEntity>)
+
+    @Query("DELETE FROM models WHERE providerId = :providerId AND isCustom = 0")
+    suspend fun deleteNonCustomModelsForProvider(providerId: String)
+
+    @Query("DELETE FROM models WHERE providerId = :providerId AND id = :modelId")
+    suspend fun deleteModel(providerId: String, modelId: String)
+
+    // Usage Records
+    @Query("SELECT * FROM usage_records ORDER BY timestampMs DESC")
+    fun observeUsageRecords(): Flow<List<UsageRecordEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertUsageRecord(record: UsageRecordEntity)
+
+    @Query("DELETE FROM usage_records")
+    suspend fun clearUsageRecords()
+
+    // Agent Logs
+    @Query("SELECT * FROM agent_logs ORDER BY timestampMs DESC LIMIT 200")
+    fun observeAgentLogs(): Flow<List<AgentLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAgentLog(log: AgentLogEntity)
+
+    @Query("DELETE FROM agent_logs")
+    suspend fun clearAgentLogs()
+
+    // Custom Webhook Tools
+    @Query("SELECT * FROM custom_tools ORDER BY name ASC")
+    fun observeCustomTools(): Flow<List<CustomToolEntity>>
+
+    @Query("SELECT * FROM custom_tools ORDER BY name ASC")
+    suspend fun getCustomToolsOnce(): List<CustomToolEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCustomTool(tool: CustomToolEntity)
+
+    @Query("DELETE FROM custom_tools WHERE name = :name")
+    suspend fun deleteCustomTool(name: String)
+}

@@ -1,0 +1,1050 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.core.utilities.AttachmentExtractor
+import com.example.domain.model.AiModelInfo
+import com.example.domain.model.AppSettings
+import com.example.domain.model.AttachmentType
+import com.example.domain.model.ChatMessage
+import com.example.domain.model.Conversation
+import com.example.domain.model.MessageAttachment
+import com.example.domain.model.MessageRole
+import com.example.domain.model.PricingSource
+import com.example.domain.model.ProviderConfig
+import com.example.domain.model.ProviderHealthStatus
+import com.example.domain.model.ToolExecutionStatus
+import com.example.localization.BidiTextProcessor
+import com.example.localization.LocalAppStrings
+import com.example.ui.PendingToolApproval
+import com.example.ui.components.BidiMarkdownView
+import com.example.ui.theme.AmberWarning
+import com.example.ui.theme.EmeraldHealthy
+import com.example.ui.theme.GoldAccent
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.ObsidianBlack
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    activeConversation: Conversation?,
+    messages: List<ChatMessage>,
+    providers: List<ProviderConfig>,
+    models: List<AiModelInfo>,
+    configuredKeyIds: Set<String>,
+    settings: AppSettings,
+    isGenerating: Boolean,
+    pendingToolApproval: PendingToolApproval?,
+    showDrawerButton: Boolean,
+    onOpenDrawer: () -> Unit,
+    onNavigateToProviders: () -> Unit,
+    onSendMessage: (String, List<MessageAttachment>) -> Unit,
+    onStopGeneration: () -> Unit,
+    onRegenerate: () -> Unit,
+    onEditAndResend: (ChatMessage, String) -> Unit,
+    onSelectProviderAndModel: (String, String) -> Unit,
+    onToggleAgentMode: () -> Unit,
+    onRespondToolApproval: (Boolean) -> Unit,
+    onRenameConversation: (Conversation, String) -> Unit,
+    onClearConversation: () -> Unit,
+    onExportConversation: (Conversation) -> Unit,
+    onDeleteConversation: (String) -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    var inputText by remember { mutableStateOf("") }
+    val pendingAttachments = remember { mutableStateListOf<MessageAttachment>() }
+    var showModelPicker by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var editBuffer by remember { mutableStateOf("") }
+    var renamingConv by remember { mutableStateOf(false) }
+    var renameBuffer by remember { mutableStateOf("") }
+
+    val activeProviderId = activeConversation?.providerId ?: settings.defaultProviderId
+    val activeModelId = activeConversation?.modelId ?: settings.defaultModelId
+    val activeProvider = providers.firstOrNull { it.id == activeProviderId }
+    val activeModelInfo = models.firstOrNull { it.providerId == activeProviderId && it.id == activeModelId }
+
+    val hasAnyConfiguredProvider = providers.any { p ->
+        p.isEnabled && (!p.requiresApiKey || configuredKeyIds.contains(p.id))
+    }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                AttachmentExtractor.fromImageUri(context, uri).onSuccess { att ->
+                    pendingAttachments.add(att)
+                }
+            }
+        }
+    }
+
+    val docPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                AttachmentExtractor.fromDocumentUri(context, uri).onSuccess { att ->
+                    pendingAttachments.add(att)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Top Editorial Bar
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            shadowElevation = 1.dp,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (showDrawerButton) {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("open_drawer_button"),
+                    ) {
+                        Icon(Icons.Outlined.Menu, contentDescription = strings.conversations)
+                    }
+                }
+
+                // Model + Provider Pill
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { showModelPicker = true }
+                        .testTag("model_selector_pill"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HealthDot(activeProvider?.healthStatus ?: ProviderHealthStatus.UNKNOWN)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = activeModelId,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = activeProvider?.name ?: activeProviderId,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                        Icon(
+                            Icons.Outlined.ExpandMore,
+                            contentDescription = strings.selectModel,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                // Agent Mode Toggle Chip
+                val agentOn = activeConversation?.agentEnabled ?: false
+                FilterChip(
+                    selected = agentOn,
+                    onClick = onToggleAgentMode,
+                    enabled = activeConversation != null,
+                    label = { Text(strings.agentMode, style = MaterialTheme.typography.labelMedium) },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.Build,
+                            contentDescription = strings.agentMode,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    modifier = Modifier.testTag("agent_mode_chip"),
+                )
+
+                if (activeConversation != null) {
+                    Box {
+                        IconButton(
+                            onClick = { showMoreMenu = true },
+                            modifier = Modifier.testTag("chat_more_menu"),
+                        ) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = strings.edit)
+                        }
+                        DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(strings.rename) },
+                                leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    renameBuffer = activeConversation.title
+                                    renamingConv = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.exportChat) },
+                                leadingIcon = { Icon(Icons.Outlined.Description, null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onExportConversation(activeConversation)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.clearConversation) },
+                                leadingIcon = { Icon(Icons.Outlined.Refresh, null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onClearConversation()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.delete, color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onDeleteConversation(activeConversation.id)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Message Canvas
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (messages.isEmpty()) {
+                EmptyChatCanvas(
+                    hasConfiguredProvider = hasAnyConfiguredProvider,
+                    onSetupProviders = onNavigateToProviders,
+                    onPickSuggestion = { suggestion ->
+                        inputText = suggestion
+                    },
+                )
+            } else {
+                SelectionContainer {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(messages, key = { it.id }) { msg ->
+                            val isLastAssistant = msg.role == MessageRole.ASSISTANT &&
+                                msg.id == messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.id
+                            ChatMessageBubble(
+                                message = msg,
+                                markdownEnabled = settings.markdownEnabled,
+                                isLastAssistant = isLastAssistant && !isGenerating,
+                                onEdit = {
+                                    editingMessage = msg
+                                    editBuffer = msg.content
+                                },
+                                onRegenerate = onRegenerate,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pending Tool Permission Approval Card
+        AnimatedVisibility(visible = pendingToolApproval != null) {
+            pendingToolApproval?.let { approval ->
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${strings.toolApprovalRequired}: ${approval.toolName}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        CompositionLocalProvider(LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                            Text(
+                                text = approval.argumentsJson.take(260),
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onRespondToolApproval(true) },
+                                modifier = Modifier.testTag("approve_tool_button"),
+                            ) {
+                                Text(strings.approveTool)
+                            }
+                            OutlinedButton(
+                                onClick = { onRespondToolApproval(false) },
+                                modifier = Modifier.testTag("deny_tool_button"),
+                            ) {
+                                Text(strings.denyTool)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Composer Bar
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+            shadowElevation = 4.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                // Pending Attachment Chips + Capability Notice
+                if (pendingAttachments.isNotEmpty()) {
+                    val hasImages = pendingAttachments.any { it.type == AttachmentType.IMAGE }
+                    if (hasImages && activeModelInfo?.capabilities?.vision == false) {
+                        Text(
+                            text = strings.attachmentUnsupported,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberWarning,
+                            modifier = Modifier.padding(bottom = 4.dp, start = 4.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        pendingAttachments.forEach { att ->
+                            AssistChip(
+                                onClick = { pendingAttachments.remove(att) },
+                                label = { Text(att.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                leadingIcon = {
+                                    Icon(
+                                        if (att.type == AttachmentType.IMAGE) Icons.Outlined.Image else Icons.Outlined.Description,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                trailingIcon = {
+                                    Icon(Icons.Outlined.Close, contentDescription = strings.delete, modifier = Modifier.size(14.dp))
+                                },
+                            )
+                        }
+                    }
+                }
+
+                val inputDir = remember(inputText) { BidiTextProcessor.detectDirection(inputText) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    IconButton(
+                        onClick = {
+                            imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.testTag("attach_image_button"),
+                    ) {
+                        Icon(Icons.Outlined.Image, contentDescription = strings.attachImage)
+                    }
+                    IconButton(
+                        onClick = {
+                            docPicker.launch(arrayOf("text/*", "application/json", "application/pdf"))
+                        },
+                        modifier = Modifier.testTag("attach_doc_button"),
+                    ) {
+                        Icon(Icons.Outlined.AttachFile, contentDescription = strings.attachDocument)
+                    }
+
+                    CompositionLocalProvider(LocalLayoutDirection provides inputDir.toLayoutDirection()) {
+                        OutlinedTextField(
+                            value = inputText,
+                            onValueChange = { inputText = it },
+                            placeholder = { Text(strings.messagePlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            maxLines = 5,
+                            shape = RoundedCornerShape(22.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("chat_input_field"),
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(6.dp))
+
+                    if (isGenerating) {
+                        Button(
+                            onClick = onStopGeneration,
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(0.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("stop_generation_button"),
+                        ) {
+                            Icon(Icons.Outlined.Stop, contentDescription = strings.stopGeneration)
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                val text = inputText
+                                val atts = pendingAttachments.toList()
+                                inputText = ""
+                                pendingAttachments.clear()
+                                onSendMessage(text, atts)
+                            },
+                            enabled = inputText.isNotBlank() || pendingAttachments.isNotEmpty(),
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("send_message_button"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = strings.send)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Quick Model Selector Sheet
+    if (showModelPicker) {
+        ModalBottomSheet(onDismissRequest = { showModelPicker = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text(strings.selectModel, style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyColumn(
+                    modifier = Modifier.height(360.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val enabledProviders = providers.filter { it.isEnabled }
+                    items(enabledProviders, key = { it.id }) { prov ->
+                        val provModels = models.filter { it.providerId == prov.id }
+                        val hasKey = !prov.requiresApiKey || configuredKeyIds.contains(prov.id)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                HealthDot(prov.healthStatus)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(prov.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                if (!hasKey) {
+                                    Text(
+                                        text = strings.missingApiKeyError.take(22) + "…",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            val listToShow = if (provModels.isNotEmpty()) provModels.take(8) else listOf(
+                                AiModelInfo(prov.defaultModel, prov.defaultModel, prov.id, prov.name)
+                            )
+                            listToShow.forEach { m ->
+                                val selected = prov.id == activeProviderId && m.id == activeModelId
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primaryContainer
+                                            else MaterialTheme.colorScheme.surface
+                                        )
+                                        .clickable {
+                                            onSelectProviderAndModel(prov.id, m.id)
+                                            showModelPicker = false
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(m.id, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                    if (selected) {
+                                        Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // Edit & Resend Dialog
+    editingMessage?.let { targetMsg ->
+        AlertDialog(
+            onDismissRequest = { editingMessage = null },
+            title = { Text(strings.editAndResend) },
+            text = {
+                OutlinedTextField(
+                    value = editBuffer,
+                    onValueChange = { editBuffer = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 3,
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val updated = editBuffer
+                    editingMessage = null
+                    onEditAndResend(targetMsg, updated)
+                }) { Text(strings.send) }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMessage = null }) { Text(strings.cancel) }
+            },
+        )
+    }
+
+    // Rename Conversation Dialog
+    if (renamingConv && activeConversation != null) {
+        AlertDialog(
+            onDismissRequest = { renamingConv = false },
+            title = { Text(strings.rename) },
+            text = {
+                OutlinedTextField(
+                    value = renameBuffer,
+                    onValueChange = { renameBuffer = it },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onRenameConversation(activeConversation, renameBuffer)
+                    renamingConv = false
+                }) { Text(strings.save) }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingConv = false }) { Text(strings.cancel) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun EmptyChatCanvas(
+    hasConfiguredProvider: Boolean,
+    onSetupProviders: () -> Unit,
+    onPickSuggestion: (String) -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(84.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(ObsidianBlack)
+                .border(2.dp, Brush.linearGradient(listOf(GoldAccent, MaterialTheme.colorScheme.primary)), RoundedCornerShape(22.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.hba_persian_ai_icon_1796581469039),
+                contentDescription = strings.appName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = strings.emptyChatTitle,
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = strings.emptyChatSubtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.widthIn(max = 420.dp),
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+
+        if (!hasConfiguredProvider) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.widthIn(max = 420.dp),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(strings.configureProviderPrompt, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = onSetupProviders,
+                        modifier = Modifier.testTag("empty_setup_providers_btn"),
+                    ) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.setupProvidersAction)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        // Bilingual starter prompts (demonstrating mixed Persian/LTR & English)
+        val starters = listOf(
+            "برای نصب Nginx روی Ubuntu 24.04 از دستور apt استفاده کن و مراحل را توضیح بده.",
+            "Compare REST vs GraphQL in a clean Markdown table with pros and cons.",
+            "تاریخ امروز شمسی و میلادی چنده؟ با ابزار محاسبه کن.",
+        )
+        Column(
+            modifier = Modifier.widthIn(max = 460.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            starters.forEach { sample ->
+                val dir = BidiTextProcessor.detectDirection(sample)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onPickSuggestion(sample) },
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides dir.toLayoutDirection()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = BidiTextProcessor.isolateTechnicalTokensForDirection(sample, dir),
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatMessageBubble(
+    message: ChatMessage,
+    markdownEnabled: Boolean,
+    isLastAssistant: Boolean,
+    onEdit: () -> Unit,
+    onRegenerate: () -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    val clipboard = LocalClipboardManager.current
+    var showReasoning by remember { mutableStateOf(false) }
+    var showToolLogs by remember { mutableStateOf(false) }
+
+    val isUser = message.role == MessageRole.USER
+    val containerColor = when {
+        message.isError -> MaterialTheme.colorScheme.errorContainer
+        isUser -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomStart = if (isUser) 18.dp else 6.dp,
+                bottomEnd = if (isUser) 6.dp else 18.dp,
+            ),
+            color = containerColor,
+            border = if (!isUser && !message.isError) {
+                androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            } else null,
+            modifier = Modifier.widthIn(max = 640.dp).let {
+                if (!isUser) it.fillMaxWidth() else it
+            },
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                // Provider & Model Attribution Header for Assistant
+                if (!isUser && (message.providerName != null || message.modelId != null)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Text(
+                            text = "${message.providerName.orEmpty()} · ${message.modelId.orEmpty()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (message.isStreaming) {
+                            CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
+                        }
+                    }
+                }
+
+                // Attachments Preview
+                if (message.attachments.isNotEmpty()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    ) {
+                        message.attachments.forEach { att ->
+                            if (att.type == AttachmentType.IMAGE && att.localUri != null) {
+                                AsyncImage(
+                                    model = att.localUri,
+                                    contentDescription = att.name,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(RoundedCornerShape(10.dp)),
+                                )
+                            } else {
+                                AssistChip(
+                                    onClick = {},
+                                    label = { Text(att.name, maxLines = 1) },
+                                    leadingIcon = { Icon(Icons.Outlined.Description, null, modifier = Modifier.size(16.dp)) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Reasoning / Thinking Collapsible
+                if (!message.reasoningContent.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .clickable { showReasoning = !showReasoning },
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Psychology, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Reasoning", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                                Icon(if (showReasoning) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, modifier = Modifier.size(16.dp))
+                            }
+                            AnimatedVisibility(visible = showReasoning) {
+                                Text(
+                                    text = message.reasoningContent,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Tool Execution Traces
+                if (message.toolRecords.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp)
+                            .clickable { showToolLogs = !showToolLogs },
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Build, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "${strings.agentMode}: ${message.toolRecords.size} tool(s)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(if (showToolLogs) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, modifier = Modifier.size(16.dp))
+                            }
+                            AnimatedVisibility(visible = showToolLogs) {
+                                Column(
+                                    modifier = Modifier.padding(top = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    message.toolRecords.forEach { rec ->
+                                        val statusColor = when (rec.status) {
+                                            ToolExecutionStatus.SUCCESS -> EmeraldHealthy
+                                            ToolExecutionStatus.FAILED -> MaterialTheme.colorScheme.error
+                                            ToolExecutionStatus.DENIED -> AmberWarning
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(MaterialTheme.colorScheme.surface)
+                                                .padding(8.dp),
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(rec.toolName, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                                Text("${rec.status.name} · ${rec.durationMs}ms", style = MaterialTheme.typography.labelSmall, color = statusColor)
+                                            }
+                                            Text(rec.output.take(300), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Error Icon if failed
+                if (message.isError) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 4.dp)) {
+                        Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(strings.connectionFailed, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+
+                // Main Content with Bidi Markdown
+                if (message.content.isNotBlank()) {
+                    BidiMarkdownView(
+                        content = message.content,
+                        markdownEnabled = markdownEnabled && !message.isError,
+                    )
+                }
+
+                // Usage & Actions Footer
+                if (!message.isStreaming) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        val usage = message.usage
+                        if (usage != null && (usage.inputTokens != null || usage.outputTokens != null)) {
+                            val costText = usage.costUsd?.let {
+                                val tag = if (usage.pricingSource == PricingSource.PROVIDER_API) "" else "~"
+                                " · $tag$${String.format(Locale.US, "%.5f", it)}"
+                            }.orEmpty()
+                            Text(
+                                text = "${usage.inputTokens ?: 0}→${usage.outputTokens ?: 0} tok$costText",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.width(1.dp))
+                        }
+
+                        Row {
+                            IconButton(
+                                onClick = { clipboard.setText(AnnotatedString(message.content)) },
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = strings.copy, modifier = Modifier.size(16.dp))
+                            }
+                            if (isUser) {
+                                IconButton(
+                                    onClick = onEdit,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Edit, contentDescription = strings.editAndResend, modifier = Modifier.size(16.dp))
+                                }
+                            } else if (isLastAssistant) {
+                                IconButton(
+                                    onClick = onRegenerate,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Refresh, contentDescription = if (message.isError) strings.retry else strings.regenerate, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HealthDot(status: ProviderHealthStatus) {
+    val color = when (status) {
+        ProviderHealthStatus.HEALTHY -> EmeraldHealthy
+        ProviderHealthStatus.DEGRADED -> AmberWarning
+        ProviderHealthStatus.UNREACHABLE -> MaterialTheme.colorScheme.error
+        ProviderHealthStatus.UNKNOWN -> MaterialTheme.colorScheme.outline
+    }
+    Box(
+        modifier = Modifier
+            .size(9.dp)
+            .clip(CircleShape)
+            .background(color)
+    )
+}

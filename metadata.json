@@ -1,0 +1,6 @@
+{
+  "name": "HBA Persian AI Chat",
+  "description": "Bilingual English/Persian multi-provider AI chatbot and extensible agent platform with gold and black design, smart bidi RTL/LTR rendering, streaming, tool calling, and secure local key storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,139 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.model.AgentSettings
+import com.example.domain.model.AppSettings
+import com.example.domain.model.RoutingStrategy
+import com.example.domain.model.ToolPermissionMode
+import com.example.localization.AppLanguage
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import org.json.JSONObject
+
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "hba_settings")
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val LANGUAGE = stringPreferencesKey("language")
+        val DARK_THEME = booleanPreferencesKey("dark_theme")
+        val DEFAULT_PROVIDER_ID = stringPreferencesKey("default_provider_id")
+        val DEFAULT_MODEL_ID = stringPreferencesKey("default_model_id")
+        val ROUTING_STRATEGY = stringPreferencesKey("routing_strategy")
+        val AUTO_FAILOVER = booleanPreferencesKey("auto_failover")
+        val MAX_RETRIES = intPreferencesKey("max_retries")
+        val MARKDOWN_ENABLED = booleanPreferencesKey("markdown_enabled")
+        val MAX_CONTEXT_MESSAGES = intPreferencesKey("max_context_messages")
+        val DEFAULT_MAX_TOKENS = intPreferencesKey("default_max_tokens")
+        val DEFAULT_TEMPERATURE = floatPreferencesKey("default_temperature")
+        val NETWORK_TIMEOUT_SECONDS = intPreferencesKey("network_timeout_seconds")
+        val AGENT_SYSTEM_PROMPT = stringPreferencesKey("agent_system_prompt")
+        val AGENT_CUSTOM_INSTRUCTIONS = stringPreferencesKey("agent_custom_instructions")
+        val AGENT_MAX_ITERATIONS = intPreferencesKey("agent_max_iterations")
+        val AGENT_MAX_EXEC_SECONDS = intPreferencesKey("agent_max_exec_seconds")
+        val AGENT_TOOL_PERMISSIONS = stringPreferencesKey("agent_tool_permissions")
+    }
+
+    val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
+        val defaultAgent = AgentSettings()
+        AppSettings(
+            language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
+            darkTheme = prefs[Keys.DARK_THEME] ?: false, // Light theme by default
+            defaultProviderId = prefs[Keys.DEFAULT_PROVIDER_ID] ?: "openai",
+            defaultModelId = prefs[Keys.DEFAULT_MODEL_ID] ?: "gpt-4o-mini",
+            routingStrategy = runCatching {
+                RoutingStrategy.valueOf(prefs[Keys.ROUTING_STRATEGY] ?: RoutingStrategy.MANUAL.name)
+            }.getOrDefault(RoutingStrategy.MANUAL),
+            autoFailover = prefs[Keys.AUTO_FAILOVER] ?: true,
+            maxRetries = prefs[Keys.MAX_RETRIES] ?: 1,
+            markdownEnabled = prefs[Keys.MARKDOWN_ENABLED] ?: true,
+            maxContextMessages = prefs[Keys.MAX_CONTEXT_MESSAGES] ?: 20,
+            defaultMaxOutputTokens = prefs[Keys.DEFAULT_MAX_TOKENS] ?: 4096,
+            defaultTemperature = prefs[Keys.DEFAULT_TEMPERATURE] ?: 0.7f,
+            networkTimeoutSeconds = prefs[Keys.NETWORK_TIMEOUT_SECONDS] ?: 60,
+            agentSettings = AgentSettings(
+                systemPrompt = prefs[Keys.AGENT_SYSTEM_PROMPT] ?: defaultAgent.systemPrompt,
+                customInstructions = prefs[Keys.AGENT_CUSTOM_INSTRUCTIONS] ?: "",
+                maxIterations = prefs[Keys.AGENT_MAX_ITERATIONS] ?: 5,
+                maxExecutionSeconds = prefs[Keys.AGENT_MAX_EXEC_SECONDS] ?: 45,
+                toolPermissions = decodeToolPermissions(prefs[Keys.AGENT_TOOL_PERMISSIONS]),
+            ),
+        )
+    }
+
+    suspend fun updateLanguage(language: AppLanguage) {
+        context.settingsDataStore.edit { it[Keys.LANGUAGE] = language.code }
+    }
+
+    suspend fun updateDarkTheme(darkTheme: Boolean) {
+        context.settingsDataStore.edit { it[Keys.DARK_THEME] = darkTheme }
+    }
+
+    suspend fun updateDefaultProviderAndModel(providerId: String, modelId: String) {
+        context.settingsDataStore.edit {
+            it[Keys.DEFAULT_PROVIDER_ID] = providerId
+            it[Keys.DEFAULT_MODEL_ID] = modelId
+        }
+    }
+
+    suspend fun updateRouting(strategy: RoutingStrategy, autoFailover: Boolean, maxRetries: Int) {
+        context.settingsDataStore.edit {
+            it[Keys.ROUTING_STRATEGY] = strategy.name
+            it[Keys.AUTO_FAILOVER] = autoFailover
+            it[Keys.MAX_RETRIES] = maxRetries.coerceIn(0, 4)
+        }
+    }
+
+    suspend fun updateChatPreferences(
+        markdownEnabled: Boolean,
+        maxContextMessages: Int,
+        maxOutputTokens: Int,
+        temperature: Float,
+        networkTimeoutSeconds: Int,
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.MARKDOWN_ENABLED] = markdownEnabled
+            it[Keys.MAX_CONTEXT_MESSAGES] = maxContextMessages.coerceIn(2, 100)
+            it[Keys.DEFAULT_MAX_TOKENS] = maxOutputTokens.coerceIn(128, 128_000)
+            it[Keys.DEFAULT_TEMPERATURE] = temperature.coerceIn(0f, 2f)
+            it[Keys.NETWORK_TIMEOUT_SECONDS] = networkTimeoutSeconds.coerceIn(10, 300)
+        }
+    }
+
+    suspend fun updateAgentSettings(agentSettings: AgentSettings) {
+        context.settingsDataStore.edit {
+            it[Keys.AGENT_SYSTEM_PROMPT] = agentSettings.systemPrompt
+            it[Keys.AGENT_CUSTOM_INSTRUCTIONS] = agentSettings.customInstructions
+            it[Keys.AGENT_MAX_ITERATIONS] = agentSettings.maxIterations.coerceIn(1, 12)
+            it[Keys.AGENT_MAX_EXEC_SECONDS] = agentSettings.maxExecutionSeconds.coerceIn(10, 180)
+            it[Keys.AGENT_TOOL_PERMISSIONS] = encodeToolPermissions(agentSettings.toolPermissions)
+        }
+    }
+
+    private fun encodeToolPermissions(map: Map<String, ToolPermissionMode>): String {
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v.name) }
+        return obj.toString()
+    }
+
+    private fun decodeToolPermissions(raw: String?): Map<String, ToolPermissionMode> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = mutableMapOf<String, ToolPermissionMode>()
+            obj.keys().forEach { key ->
+                result[key] = runCatching { ToolPermissionMode.valueOf(obj.getString(key)) }
+                    .getOrDefault(ToolPermissionMode.ASK_EVERY_TIME)
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+}

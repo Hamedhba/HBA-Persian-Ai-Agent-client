@@ -1,0 +1,352 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.Upload
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.domain.model.AppSettings
+import com.example.domain.model.RoutingStrategy
+import com.example.localization.AppLanguage
+import com.example.localization.LocalAppStrings
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    showDrawerButton: Boolean,
+    onOpenDrawer: () -> Unit,
+    onSetLanguage: (AppLanguage) -> Unit,
+    onSetDarkTheme: (Boolean) -> Unit,
+    onUpdateRouting: (RoutingStrategy, Boolean, Int) -> Unit,
+    onUpdateChatPreferences: (Boolean, Int, Int, Float, Int) -> Unit,
+    onExportAllJson: suspend () -> String,
+    onImportJson: suspend (String) -> Result<Int>,
+    onDeleteAllConversations: () -> Unit,
+    onShowMessage: (String) -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+
+    var markdownEnabled by remember(settings.markdownEnabled) { mutableStateOf(settings.markdownEnabled) }
+    var maxContext by remember(settings.maxContextMessages) { mutableIntStateOf(settings.maxContextMessages) }
+    var maxTokens by remember(settings.defaultMaxOutputTokens) { mutableIntStateOf(settings.defaultMaxOutputTokens) }
+    var temperature by remember(settings.defaultTemperature) { mutableFloatStateOf(settings.defaultTemperature) }
+    var timeoutSec by remember(settings.networkTimeoutSeconds) { mutableIntStateOf(settings.networkTimeoutSeconds) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val json = onExportAllJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+                onShowMessage(strings.exportSuccess)
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val raw = context.contentResolver.openInputStream(uri)?.use {
+                    String(it.readBytes(), Charsets.UTF_8)
+                }.orEmpty()
+                val res = onImportJson(raw)
+                onShowMessage(if (res.isSuccess) strings.importSuccess else strings.importFailed)
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(strings.settingsTitle) },
+                navigationIcon = {
+                    if (showDrawerButton) {
+                        IconButton(onClick = onOpenDrawer) {
+                            Icon(Icons.Outlined.Menu, contentDescription = strings.conversations)
+                        }
+                    }
+                },
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Language Card (Instant switch without restart)
+            item {
+                SettingsCard(title = strings.languageLabel, icon = { Icon(Icons.Outlined.Language, null, tint = MaterialTheme.colorScheme.primary) }) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppLanguage.entries.forEach { lang ->
+                            FilterChip(
+                                selected = settings.language == lang,
+                                onClick = { onSetLanguage(lang) },
+                                label = { Text(lang.displayName) },
+                                modifier = Modifier.testTag("lang_chip_${lang.code}"),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Theme Card (Light default / Dark Obsidian & Gold)
+            item {
+                SettingsCard(
+                    title = strings.themeLabel,
+                    icon = {
+                        Icon(
+                            if (settings.darkTheme) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                            null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilterChip(
+                            selected = !settings.darkTheme,
+                            onClick = { onSetDarkTheme(false) },
+                            label = { Text(strings.themeLight) },
+                            modifier = Modifier.testTag("theme_light_chip"),
+                        )
+                        FilterChip(
+                            selected = settings.darkTheme,
+                            onClick = { onSetDarkTheme(true) },
+                            label = { Text(strings.themeDark) },
+                            modifier = Modifier.testTag("theme_dark_chip"),
+                        )
+                    }
+                }
+            }
+
+            // Smart Routing & Failover
+            item {
+                SettingsCard(title = strings.routingTitle, icon = { Icon(Icons.Outlined.Route, null, tint = MaterialTheme.colorScheme.primary) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                RoutingStrategy.MANUAL to strings.routingManual,
+                                RoutingStrategy.PRIORITY_FAILOVER to strings.routingSmartFailover,
+                                RoutingStrategy.COST_AND_HEALTH_AWARE to strings.routingCostAware,
+                            ).forEach { (strategy, label) ->
+                                FilterChip(
+                                    selected = settings.routingStrategy == strategy,
+                                    onClick = { onUpdateRouting(strategy, settings.autoFailover, settings.maxRetries) },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(strings.autoFailoverEnabled, style = MaterialTheme.typography.bodyMedium)
+                            Switch(
+                                checked = settings.autoFailover,
+                                onCheckedChange = { onUpdateRouting(settings.routingStrategy, it, settings.maxRetries) },
+                            )
+                        }
+                        Text("${strings.maxRetries}: ${settings.maxRetries}", style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = settings.maxRetries.toFloat(),
+                            onValueChange = { onUpdateRouting(settings.routingStrategy, settings.autoFailover, it.toInt()) },
+                            valueRange = 0f..3f,
+                            steps = 2,
+                        )
+                    }
+                }
+            }
+
+            // Chat & Generation Defaults
+            item {
+                SettingsCard(title = strings.chatPreferences) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(strings.markdownEnabled, style = MaterialTheme.typography.bodyMedium)
+                            Switch(checked = markdownEnabled, onCheckedChange = { markdownEnabled = it })
+                        }
+                        Text("${strings.maxContextMessages}: $maxContext", style = MaterialTheme.typography.labelMedium)
+                        Slider(value = maxContext.toFloat(), onValueChange = { maxContext = it.toInt() }, valueRange = 4f..60f)
+
+                        Text("${strings.maxOutputTokens}: $maxTokens", style = MaterialTheme.typography.labelMedium)
+                        Slider(value = maxTokens.toFloat(), onValueChange = { maxTokens = it.toInt() }, valueRange = 512f..16384f)
+
+                        Text("${strings.temperature}: ${String.format(Locale.US, "%.2f", temperature)}", style = MaterialTheme.typography.labelMedium)
+                        Slider(value = temperature, onValueChange = { temperature = it }, valueRange = 0f..2f)
+
+                        Text("${strings.timeoutSeconds}: $timeoutSec s", style = MaterialTheme.typography.labelMedium)
+                        Slider(value = timeoutSec.toFloat(), onValueChange = { timeoutSec = it.toInt() }, valueRange = 15f..180f)
+
+                        Button(
+                            onClick = {
+                                onUpdateChatPreferences(markdownEnabled, maxContext, maxTokens, temperature, timeoutSec)
+                            },
+                            modifier = Modifier.align(Alignment.End),
+                        ) { Text(strings.save) }
+                    }
+                }
+            }
+
+            // Data Management
+            item {
+                SettingsCard(title = strings.dataManagement) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { exportLauncher.launch("hba_persian_ai_chats.json") },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.Download, null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.exportAllChats)
+                        }
+                        OutlinedButton(
+                            onClick = { importLauncher.launch(arrayOf("application/json")) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.Upload, null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.importChats)
+                        }
+                        OutlinedButton(
+                            onClick = { confirmDeleteAll = true },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.DeleteForever, null)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.deleteAllConversations)
+                        }
+                    }
+                }
+            }
+
+            // About
+            item {
+                SettingsCard(title = strings.aboutTitle, icon = { Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.primary) }) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(strings.versionLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text(strings.architectureNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(24.dp)) }
+        }
+    }
+
+    if (confirmDeleteAll) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = false },
+            title = { Text(strings.deleteAllConversations) },
+            text = { Text(strings.confirmDeleteAll) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteAllConversations()
+                        confirmDeleteAll = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteAll = false }) { Text(strings.cancel) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(
+    title: String,
+    icon: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    icon()
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            content()
+        }
+    }
+}

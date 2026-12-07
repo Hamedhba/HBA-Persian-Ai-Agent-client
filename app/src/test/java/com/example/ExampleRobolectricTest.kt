@@ -32,6 +32,7 @@ import com.example.domain.model.ChatMessage
 import com.example.domain.model.Conversation
 import com.example.domain.model.MessageRole
 import com.example.domain.model.ProviderConfig
+import com.example.domain.model.RoutingStrategy
 import com.example.domain.model.StreamEvent
 import com.example.domain.model.ToolCallPayload
 import com.example.domain.model.ToolExecutionStatus
@@ -42,6 +43,7 @@ import com.example.providers.interfaces.TestConnectionResult
 import com.example.ui.components.BidiMarkdownView
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.ProvidersScreen
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.HbaPersianAiTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -309,5 +311,31 @@ class ExampleRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("برای نصب", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `settings about card renders bilingual Persian and English developer credit and email`() {
+        composeRule.setContent {
+            HbaPersianAiTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
+                SettingsScreen(
+                    settings = AppSettings(),
+                    showDrawerButton = false,
+                    onOpenDrawer = {},
+                    onSetLanguage = {},
+                    onSetDarkTheme = {},
+                    onUpdateRouting = { _: RoutingStrategy, _: Boolean, _: Int -> },
+                    onUpdateChatPreferences = { _, _, _, _, _ -> },
+                    onExportAllJson = { "{}" },
+                    onImportJson = { Result.success(0) },
+                    onDeleteAllConversations = {},
+                    onShowMessage = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("settings_lazy_column").performScrollToIndex(5)
+        composeRule.onNodeWithText("حامد بازرگانی", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Programmed & Developed by Hamed Bazargani", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("about_developer_email").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Hamed.bazargani@gmail.com").assertIsDisplayed()
     }
 }

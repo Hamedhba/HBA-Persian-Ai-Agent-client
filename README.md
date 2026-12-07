@@ -93,6 +93,10 @@ APK files are generated in `app/build/outputs/apk/debug/` and `app/build/outputs
 - [Provider Setup Guide](docs/PROVIDER_SETUP.md)
 - [Architecture & API Integration](docs/ARCHITECTURE.md)
 
+### Author
+- **Programmed & Developed by:** Hamed Bazargani
+- **Email:** Hamed.bazargani@gmail.com
+
 ---
 
 <a id="persian-documentation"></a>
@@ -158,5 +162,9 @@ gradle :app:assembleDebug
 # ساخت APK نسخه نهایی (Release)
 gradle :app:assembleRelease
 ```
+
+### توسعه‌دهنده
+- **برنامه‌نویسی و توسعه:** حامد بازرگانی (Hamed Bazargani)
+- **ایمیل:** `Hamed.bazargani@gmail.com`
 
 </div>

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.agent.engine.AgentEngine
 import com.example.agent.engine.AgentStreamUpdate
 import com.example.agent.engine.ToolPermissionRequester
+import com.example.chat.ChatContextBuilder
 import com.example.core.security.ApiKeyMasker
 import com.example.data.repository.AppRepository
 import com.example.domain.model.AgentLogEntry
@@ -15,20 +16,29 @@ import com.example.domain.model.AiModelInfo
 import com.example.domain.model.AppSettings
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.Conversation
+import com.example.domain.model.DeviceTimeContext
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.MessageRole
 import com.example.domain.model.PricingSource
 import com.example.domain.model.Project
 import com.example.domain.model.ProviderConfig
 import com.example.domain.model.ProviderHealthStatus
+import com.example.domain.model.ReasoningConfiguration
+import com.example.domain.model.ReasoningEffort
+import com.example.domain.model.ReasoningMetadata
 import com.example.domain.model.RoutingStrategy
+import com.example.domain.model.SearchCitation
+import com.example.domain.model.SearchEngineId
+import com.example.domain.model.SearchEngineStatusInfo
 import com.example.domain.model.StreamEvent
 import com.example.domain.model.ToolExecutionRecord
 import com.example.domain.model.UsageMetrics
 import com.example.domain.model.UsageRecord
+import com.example.domain.model.WebSearchMetadata
 import com.example.localization.AppLanguage
 import com.example.providers.interfaces.ChatRequest
 import com.example.providers.interfaces.TestConnectionResult
+import com.example.reasoning.ReasoningCapabilityInfo
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -140,6 +150,58 @@ class MainViewModel(
     private val _isComparing = MutableStateFlow(false)
     val isComparing: StateFlow<Boolean> = _isComparing.asStateFlow()
 
+    // --- Composer Mode States (Web Search, Deep Reasoning, Current Time) ---
+    private val _webSearchEnabled = MutableStateFlow(false)
+    val webSearchEnabled: StateFlow<Boolean> = _webSearchEnabled.asStateFlow()
+
+    private val _selectedSearchEngine = MutableStateFlow<SearchEngineId?>(null)
+    val selectedSearchEngine: StateFlow<SearchEngineId> = combine(
+        _selectedSearchEngine,
+        settings,
+    ) { overrideEngine, currentSettings ->
+        overrideEngine ?: currentSettings.defaultSearchEngine
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SearchEngineId.AUTOMATIC)
+
+    private val _deepReasoningEnabled = MutableStateFlow(false)
+    val deepReasoningEnabled: StateFlow<Boolean> = _deepReasoningEnabled.asStateFlow()
+
+    private val _reasoningEffort = MutableStateFlow(ReasoningEffort.STANDARD)
+    val reasoningEffort: StateFlow<ReasoningEffort> = _reasoningEffort.asStateFlow()
+
+    private val _includeCurrentTime = MutableStateFlow<Boolean?>(null)
+    val includeCurrentTime: StateFlow<Boolean> = combine(
+        _includeCurrentTime,
+        settings,
+    ) { overrideTime, currentSettings ->
+        overrideTime ?: currentSettings.alwaysIncludeCurrentTime
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _isSearchingWeb = MutableStateFlow(false)
+    val isSearchingWeb: StateFlow<Boolean> = _isSearchingWeb.asStateFlow()
+
+    private val _searchActivityLabel = MutableStateFlow<String?>(null)
+    val searchActivityLabel: StateFlow<String?> = _searchActivityLabel.asStateFlow()
+
+    private val _searchKeyChangeTrigger = MutableStateFlow(0)
+
+    private val _searchEngineStatuses = MutableStateFlow<List<SearchEngineStatusInfo>>(emptyList())
+    val searchEngineStatuses: StateFlow<List<SearchEngineStatusInfo>> = _searchEngineStatuses.asStateFlow()
+
+    val activeReasoningCapability: StateFlow<ReasoningCapabilityInfo?> = combine(
+        conversations,
+        _activeConversationId,
+        providers,
+        models,
+        settings,
+    ) { convList, activeConvId, provList, modelList, curSettings ->
+        val activeConv = convList.firstOrNull { it.id == activeConvId }
+        val pId = activeConv?.providerId ?: curSettings.defaultProviderId
+        val mId = activeConv?.modelId ?: curSettings.defaultModelId
+        val prov = provList.firstOrNull { it.id == pId } ?: return@combine null
+        val mInfo = modelList.firstOrNull { it.providerId == pId && it.id == mId }
+        repository.reasoningManager.inspectCapability(prov, mId, mInfo)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private var activeGenerationJob: Job? = null
     private var activeComparisonJob: Job? = null
 
@@ -147,6 +209,37 @@ class MainViewModel(
         viewModelScope.launch {
             repository.initializeDefaultsIfNeeded()
             refreshConfiguredKeys()
+        }
+        viewModelScope.launch {
+            combine(
+                settings,
+                conversations,
+                _activeConversationId,
+                providers,
+                _configuredKeyProviderIds,
+                _searchKeyChangeTrigger,
+            ) { arr ->
+                val curSettings = arr[0] as AppSettings
+                @Suppress("UNCHECKED_CAST")
+                val convList = arr[1] as List<Conversation>
+                val activeConvId = arr[2] as String?
+                @Suppress("UNCHECKED_CAST")
+                val provList = arr[3] as List<ProviderConfig>
+                @Suppress("UNCHECKED_CAST")
+                val configuredIds = arr[4] as Set<String>
+                val activeConv = convList.firstOrNull { it.id == activeConvId }
+                val pId = activeConv?.providerId ?: curSettings.defaultProviderId
+                val mId = activeConv?.modelId ?: curSettings.defaultModelId
+                val activeProv = provList.firstOrNull { it.id == pId }
+                repository.searchEngineSelector.evaluateAllStatuses(
+                    customSearchUrl = curSettings.customSearchUrl,
+                    activeProvider = activeProv,
+                    activeModelId = mId,
+                    configuredProviderKeyIds = configuredIds,
+                )
+            }.collect { statuses ->
+                _searchEngineStatuses.value = statuses
+            }
         }
     }
 
@@ -203,6 +296,90 @@ class MainViewModel(
     fun updateAgentSettings(agentSettings: AgentSettings) {
         viewModelScope.launch { repository.settingsRepository.updateAgentSettings(agentSettings) }
     }
+
+    // --- Web Search, Deep Reasoning, Current Time Settings & Toggles ---
+    fun toggleWebSearch() {
+        _webSearchEnabled.value = !_webSearchEnabled.value
+    }
+
+    fun selectSearchEngine(engineId: SearchEngineId) {
+        _selectedSearchEngine.value = engineId
+        if (!_webSearchEnabled.value) {
+            _webSearchEnabled.value = true
+        }
+    }
+
+    fun toggleDeepReasoning() {
+        _deepReasoningEnabled.value = !_deepReasoningEnabled.value
+    }
+
+    fun setReasoningEffort(effort: ReasoningEffort) {
+        _reasoningEffort.value = effort
+        if (!_deepReasoningEnabled.value) {
+            _deepReasoningEnabled.value = true
+        }
+    }
+
+    fun toggleIncludeCurrentTime() {
+        val current = includeCurrentTime.value
+        _includeCurrentTime.value = !current
+    }
+
+    fun updateSearchSettings(
+        defaultEngine: SearchEngineId,
+        fallbackEnabled: Boolean,
+        fetchPageContent: Boolean,
+        customSearchUrl: String,
+    ) {
+        viewModelScope.launch {
+            repository.settingsRepository.updateSearchSettings(
+                defaultEngine = defaultEngine,
+                fallbackEnabled = fallbackEnabled,
+                fetchPageContent = fetchPageContent,
+                customSearchUrl = customSearchUrl,
+            )
+            _selectedSearchEngine.value = defaultEngine
+            _searchKeyChangeTrigger.update { it + 1 }
+        }
+    }
+
+    fun updateAutoSelectReasoningModel(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsRepository.updateAutoSelectReasoningModel(enabled)
+        }
+    }
+
+    fun updateAlwaysIncludeCurrentTime(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsRepository.updateAlwaysIncludeCurrentTime(enabled)
+            _includeCurrentTime.value = enabled
+        }
+    }
+
+    fun saveSearchCredentials(engineId: SearchEngineId, apiKey: String?, secondaryId: String? = null) {
+        viewModelScope.launch {
+            if (!apiKey.isNullOrBlank()) {
+                repository.saveSearchApiKey(engineId, apiKey)
+            }
+            if (engineId == SearchEngineId.GOOGLE_CSE && !secondaryId.isNullOrBlank()) {
+                repository.saveGoogleCseId(secondaryId)
+            }
+            _searchKeyChangeTrigger.update { it + 1 }
+        }
+    }
+
+    fun deleteSearchCredentials(engineId: SearchEngineId) {
+        viewModelScope.launch {
+            repository.deleteSearchApiKey(engineId)
+            _searchKeyChangeTrigger.update { it + 1 }
+        }
+    }
+
+    suspend fun getMaskedSearchApiKey(engineId: SearchEngineId): String =
+        repository.getMaskedSearchApiKey(engineId)
+
+    suspend fun getMaskedGoogleCseId(): String =
+        repository.getMaskedGoogleCseId()
 
     // --- Projects ---
     fun selectProjectFilter(projectId: String?) {
@@ -318,8 +495,23 @@ class MainViewModel(
         if (trimmed.isEmpty() && attachments.isEmpty()) return
         if (_isGenerating.value) return
 
+        val captureTimeAtSend = includeCurrentTime.value
+        val useWebSearch = _webSearchEnabled.value
+        val engineToUse = selectedSearchEngine.value
+        val useDeepReasoning = _deepReasoningEnabled.value
+        val requestedEffort = _reasoningEffort.value
+
         activeGenerationJob = viewModelScope.launch {
             val s = settings.value
+            // Capture real device clock strictly at send time when requested
+            val capturedTimeContext: DeviceTimeContext? = if (captureTimeAtSend || s.alwaysIncludeCurrentTime) {
+                repository.deviceTimeService.captureCurrentTimeContext()
+            } else {
+                null
+            }
+            // Reset one-shot toggle back to user's persistent preference
+            _includeCurrentTime.value = s.alwaysIncludeCurrentTime
+
             val currentId = _activeConversationId.value
             val existingConv = if (currentId != null) {
                 conversations.value.firstOrNull { it.id == currentId } ?: repository.getConversationOnce(currentId)
@@ -349,12 +541,20 @@ class MainViewModel(
                 role = MessageRole.USER,
                 content = trimmed,
                 attachments = attachments,
+                timeContext = capturedTimeContext,
                 timestampMs = System.currentTimeMillis(),
             )
             repository.upsertMessage(userMsg)
 
             val history = (existingMsgs + userMsg).takeLast(s.maxContextMessages)
-            executeAssistantTurn(effectiveConv, history)
+            executeAssistantTurn(
+                conv = effectiveConv,
+                history = history,
+                timeContext = capturedTimeContext,
+                useWebSearch = useWebSearch,
+                searchEngine = engineToUse,
+                reasoningConfig = ReasoningConfiguration(enabled = useDeepReasoning, effort = requestedEffort),
+            )
         }
     }
 
@@ -374,8 +574,54 @@ class MainViewModel(
             afterUser.firstOrNull()?.let { firstAfter ->
                 repository.deleteMessagesFrom(conv.id, firstAfter.timestampMs)
             }
+            val lastUser = msgs[lastUserIdx]
             val trimmedHistory = msgs.take(lastUserIdx + 1).takeLast(settings.value.maxContextMessages)
-            executeAssistantTurn(conv, trimmedHistory)
+            executeAssistantTurn(
+                conv = conv,
+                history = trimmedHistory,
+                timeContext = lastUser.timeContext,
+                useWebSearch = _webSearchEnabled.value,
+                searchEngine = selectedSearchEngine.value,
+                reasoningConfig = ReasoningConfiguration(
+                    enabled = _deepReasoningEnabled.value,
+                    effort = _reasoningEffort.value,
+                ),
+            )
+        }
+    }
+
+    fun retryWebSearchForMessage(assistantMessage: ChatMessage) {
+        if (_isGenerating.value) return
+        activeGenerationJob = viewModelScope.launch {
+            val conv = conversations.value.firstOrNull { it.id == assistantMessage.conversationId }
+                ?: repository.getConversationOnce(assistantMessage.conversationId)
+                ?: return@launch
+            val msgs = repository.getMessagesOnce(conv.id)
+            val assistantIdx = msgs.indexOfFirst { it.id == assistantMessage.id }
+            val precedingUserIdx = if (assistantIdx > 0) {
+                msgs.take(assistantIdx).indexOfLast { it.role == MessageRole.USER }
+            } else {
+                msgs.indexOfLast { it.role == MessageRole.USER }
+            }
+            if (precedingUserIdx < 0) return@launch
+
+            val afterUser = msgs.drop(precedingUserIdx + 1)
+            afterUser.firstOrNull()?.let { firstAfter ->
+                repository.deleteMessagesFrom(conv.id, firstAfter.timestampMs)
+            }
+            val userMsg = msgs[precedingUserIdx]
+            val trimmedHistory = msgs.take(precedingUserIdx + 1).takeLast(settings.value.maxContextMessages)
+            executeAssistantTurn(
+                conv = conv,
+                history = trimmedHistory,
+                timeContext = userMsg.timeContext,
+                useWebSearch = true,
+                searchEngine = selectedSearchEngine.value,
+                reasoningConfig = ReasoningConfiguration(
+                    enabled = _deepReasoningEnabled.value,
+                    effort = _reasoningEffort.value,
+                ),
+            )
         }
     }
 
@@ -386,21 +632,40 @@ class MainViewModel(
         val conv = conversations.value.firstOrNull { it.id == message.conversationId } ?: return
 
         activeGenerationJob = viewModelScope.launch {
+            val s = settings.value
+            val captureTime = includeCurrentTime.value || s.alwaysIncludeCurrentTime
+            val timeCtx = if (captureTime) repository.deviceTimeService.captureCurrentTimeContext() else null
             val msgs = repository.getMessagesOnce(conv.id)
             val idx = msgs.indexOfFirst { it.id == message.id }
             if (idx < 0) return@launch
 
             repository.deleteMessagesFrom(conv.id, message.timestampMs)
-            val updatedUser = message.copy(content = clean, timestampMs = System.currentTimeMillis())
+            val updatedUser = message.copy(
+                content = clean,
+                timeContext = timeCtx,
+                timestampMs = System.currentTimeMillis(),
+            )
             repository.upsertMessage(updatedUser)
-            val history = (msgs.take(idx) + updatedUser).takeLast(settings.value.maxContextMessages)
-            executeAssistantTurn(conv, history)
+            val history = (msgs.take(idx) + updatedUser).takeLast(s.maxContextMessages)
+            executeAssistantTurn(
+                conv = conv,
+                history = history,
+                timeContext = timeCtx,
+                useWebSearch = _webSearchEnabled.value,
+                searchEngine = selectedSearchEngine.value,
+                reasoningConfig = ReasoningConfiguration(
+                    enabled = _deepReasoningEnabled.value,
+                    effort = _reasoningEffort.value,
+                ),
+            )
         }
     }
 
     fun stopGeneration() {
         activeGenerationJob?.cancel()
         activeGenerationJob = null
+        _isSearchingWeb.value = false
+        _searchActivityLabel.value = null
         val partial = _streamingMessage.value
         if (partial != null) {
             viewModelScope.launch {
@@ -423,12 +688,42 @@ class MainViewModel(
         _pendingToolApproval.value = null
     }
 
-    private suspend fun executeAssistantTurn(conv: Conversation, history: List<ChatMessage>) {
+    private suspend fun executeAssistantTurn(
+        conv: Conversation,
+        history: List<ChatMessage>,
+        timeContext: DeviceTimeContext? = null,
+        useWebSearch: Boolean = false,
+        searchEngine: SearchEngineId = SearchEngineId.AUTOMATIC,
+        reasoningConfig: ReasoningConfiguration = ReasoningConfiguration(),
+    ) {
         _isGenerating.value = true
         val s = settings.value
         val allProviders = providers.value
-        val preferredProviderId = conv.providerId ?: s.defaultProviderId
-        val preferredModelId = conv.modelId ?: s.defaultModelId
+        val allModels = models.value
+        var preferredProviderId = conv.providerId ?: s.defaultProviderId
+        var preferredModelId = conv.modelId ?: s.defaultModelId
+
+        // Optional smart reasoning model switch when enabled and user selected Deep Reasoning
+        if (reasoningConfig.enabled && s.autoSelectReasoningModel) {
+            val currentProv = allProviders.firstOrNull { it.id == preferredProviderId }
+            val currentModelInfo = allModels.firstOrNull { it.providerId == preferredProviderId && it.id == preferredModelId }
+            val currentSupports = currentProv?.let {
+                repository.reasoningManager.inspectCapability(it, preferredModelId, currentModelInfo).supportsReasoning
+            } ?: false
+            if (!currentSupports) {
+                val smart = repository.reasoningManager.selectBestReasoningCandidate(
+                    allProviders = allProviders,
+                    allModels = allModels,
+                    keyStore = repository.secureKeyStore,
+                    preferredProviderId = preferredProviderId,
+                    preferredModelId = preferredModelId,
+                )
+                if (smart != null) {
+                    preferredProviderId = smart.provider.id
+                    preferredModelId = smart.modelId
+                }
+            }
+        }
 
         val candidates = repository.router.resolveCandidates(
             preferredProviderId = preferredProviderId,
@@ -456,6 +751,31 @@ class MainViewModel(
             return
         }
 
+        // Execute modular Web Search prior to model turn when enabled
+        var searchCitations: List<SearchCitation> = emptyList()
+        var searchMetadata: WebSearchMetadata? = null
+        var enableNativeWebSearch = false
+        val lastUserQuery = history.lastOrNull { it.role == MessageRole.USER }?.content.orEmpty()
+
+        if (useWebSearch && lastUserQuery.isNotBlank()) {
+            val primaryCandidate = candidates.first()
+            _isSearchingWeb.value = true
+            _searchActivityLabel.value = searchEngine.displayName
+            val searchResult = repository.webSearchManager.executeSearch(
+                query = lastUserQuery,
+                requestedEngine = searchEngine,
+                settings = s,
+                activeProvider = primaryCandidate.provider,
+                activeModelId = primaryCandidate.modelId,
+                configuredProviderKeyIds = _configuredKeyProviderIds.value,
+            )
+            searchCitations = searchResult.citations
+            searchMetadata = searchResult.metadata
+            enableNativeWebSearch = searchResult.useProviderNativeSearch
+            _isSearchingWeb.value = false
+            _searchActivityLabel.value = null
+        }
+
         val attachmentsInContext = history.flatMap { it.attachments }
         val assistantMsgId = UUID.randomUUID().toString()
         var finalError: String? = null
@@ -464,10 +784,28 @@ class MainViewModel(
         for (candidate in candidates) {
             val connector = repository.providerFactory.connectorFor(candidate.provider.protocol)
             val maxAttempts = 1 + s.maxRetries.coerceIn(0, 3)
+            val modelInfo = allModels.firstOrNull {
+                it.providerId == candidate.provider.id && it.id == candidate.modelId
+            }
+            val (effectiveReasoningConfig, reasoningMeta) = repository.reasoningManager.buildMetadata(
+                config = reasoningConfig,
+                provider = candidate.provider,
+                modelId = candidate.modelId,
+                modelInfo = modelInfo,
+            )
+            val assembledSystemPrompt = ChatContextBuilder.buildSystemPrompt(
+                agentSettings = s.agentSettings,
+                timeContext = timeContext,
+                searchCitations = searchCitations,
+                searchMetadata = searchMetadata,
+                attachments = attachmentsInContext,
+                reasoningMetadata = reasoningMeta,
+            )
 
             for (attempt in 1..maxAttempts) {
                 val contentBuilder = StringBuilder()
                 val reasoningBuilder = StringBuilder()
+                val nativeCitations = mutableListOf<SearchCitation>()
                 val toolRecords = mutableListOf<ToolExecutionRecord>()
                 var latestUsage: UsageMetrics? = null
                 var attemptError: AgentStreamUpdate.Failed? = null
@@ -480,6 +818,10 @@ class MainViewModel(
                     providerId = candidate.provider.id,
                     providerName = candidate.provider.name,
                     modelId = candidate.modelId,
+                    citations = searchCitations,
+                    searchMetadata = searchMetadata,
+                    timeContext = timeContext,
+                    reasoningMetadata = reasoningMeta,
                     isStreaming = true,
                     timestampMs = System.currentTimeMillis(),
                 )
@@ -503,6 +845,9 @@ class MainViewModel(
                     maxTokens = minOf(s.defaultMaxOutputTokens, candidate.provider.maxOutputTokens),
                     temperature = candidate.provider.temperature,
                     permissionRequester = permissionRequester,
+                    systemPromptOverride = assembledSystemPrompt,
+                    reasoningConfig = effectiveReasoningConfig,
+                    enableNativeWebSearch = enableNativeWebSearch,
                 ).collect { update ->
                     when (update) {
                         is AgentStreamUpdate.ContentDelta -> {
@@ -515,6 +860,13 @@ class MainViewModel(
                             reasoningBuilder.append(update.text)
                             _streamingMessage.update { cur ->
                                 cur?.copy(reasoningContent = reasoningBuilder.toString())
+                            }
+                        }
+                        is AgentStreamUpdate.CitationsUpdated -> {
+                            nativeCitations.addAll(update.citations)
+                            val merged = (searchCitations + nativeCitations).distinctBy { it.url }
+                            _streamingMessage.update { cur ->
+                                cur?.copy(citations = merged)
                             }
                         }
                         is AgentStreamUpdate.ToolRecordAdded -> {
@@ -539,12 +891,11 @@ class MainViewModel(
                     }
                 }
 
-                if (attemptError == null) {
+                val err = attemptError
+                if (err == null) {
                     repository.updateProviderHealth(candidate.provider.id, ProviderHealthStatus.HEALTHY, null)
-                    val modelInfo = models.value.firstOrNull {
-                        it.providerId == candidate.provider.id && it.id == candidate.modelId
-                    }
                     val enrichedUsage = enrichUsageWithCost(latestUsage, modelInfo)
+                    val mergedCitations = (searchCitations + nativeCitations).distinctBy { it.url }
                     val finalized = ChatMessage(
                         id = assistantMsgId,
                         conversationId = conv.id,
@@ -555,6 +906,10 @@ class MainViewModel(
                         providerName = candidate.provider.name,
                         modelId = candidate.modelId,
                         toolRecords = toolRecords.toList(),
+                        citations = mergedCitations,
+                        searchMetadata = searchMetadata,
+                        timeContext = timeContext,
+                        reasoningMetadata = reasoningMeta,
                         usage = enrichedUsage,
                         isError = false,
                         isStreaming = false,
@@ -575,7 +930,6 @@ class MainViewModel(
                     succeeded = true
                     break
                 } else {
-                    val err = attemptError!!
                     val nextHealth = if (err.isRateLimit || err.isQuota) ProviderHealthStatus.DEGRADED else ProviderHealthStatus.UNREACHABLE
                     repository.updateProviderHealth(candidate.provider.id, nextHealth, err.errorMessage)
                     finalError = "${candidate.provider.name} (${candidate.modelId}): ${err.errorMessage}"
@@ -592,6 +946,9 @@ class MainViewModel(
                     conversationId = conv.id,
                     role = MessageRole.ASSISTANT,
                     content = finalError ?: "Request failed.",
+                    citations = searchCitations,
+                    searchMetadata = searchMetadata,
+                    timeContext = timeContext,
                     isError = true,
                     isStreaming = false,
                     timestampMs = System.currentTimeMillis(),
@@ -599,6 +956,8 @@ class MainViewModel(
             )
         }
 
+        _isSearchingWeb.value = false
+        _searchActivityLabel.value = null
         _streamingMessage.value = null
         _isGenerating.value = false
     }

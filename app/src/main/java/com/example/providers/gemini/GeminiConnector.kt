@@ -5,6 +5,7 @@ import com.example.domain.model.AiModelInfo
 import com.example.domain.model.MessageRole
 import com.example.domain.model.ModelCapabilities
 import com.example.domain.model.ProviderConfig
+import com.example.domain.model.SearchCitation
 import com.example.domain.model.StreamEvent
 import com.example.domain.model.ToolCallPayload
 import com.example.domain.model.UsageMetrics
@@ -13,6 +14,7 @@ import com.example.providers.interfaces.ChatRequest
 import com.example.providers.interfaces.HttpClientProvider
 import com.example.providers.interfaces.SseStreamExecutor
 import com.example.providers.interfaces.TestConnectionResult
+import com.example.reasoning.ReasoningCapabilityManager
 import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 import org.json.JSONArray
@@ -79,6 +81,29 @@ class GeminiConnector(
                                     )
                                 )
                             }
+                        }
+                    }
+
+                    // Extract Google Search grounding citations if returned
+                    cand.optJSONObject("groundingMetadata")?.optJSONArray("groundingChunks")?.let { chunks ->
+                        val cits = buildList {
+                            for (i in 0 until chunks.length()) {
+                                val web = chunks.optJSONObject(i)?.optJSONObject("web") ?: continue
+                                val chunkUrl = web.optString("uri")
+                                val title = web.optString("title").ifBlank { chunkUrl }
+                                if (chunkUrl.isNotBlank()) {
+                                    add(
+                                        SearchCitation(
+                                            title = title,
+                                            url = chunkUrl,
+                                            engineName = "Google Gemini Search",
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        if (cits.isNotEmpty()) {
+                            events.add(StreamEvent.CitationsReceived(cits))
                         }
                     }
                 }
@@ -212,12 +237,24 @@ class GeminiConnector(
             })
         }
 
+        val mLower = request.modelId.lowercase()
+        val applyThinking = request.reasoningConfig.enabled &&
+            (mLower.contains("2.5") || mLower.contains("gemini-3") || mLower.contains("thinking"))
+
+        val genConfig = JSONObject().apply {
+            put("temperature", request.temperature.toDouble())
+            put("maxOutputTokens", request.maxTokens)
+            if (applyThinking) {
+                put("thinkingConfig", JSONObject().apply {
+                    put("thinkingBudget", ReasoningCapabilityManager.geminiThinkingBudget(request.reasoningConfig.effort))
+                    put("includeThoughts", true)
+                })
+            }
+        }
+
         val payload = JSONObject().apply {
             put("contents", contentsArr)
-            put("generationConfig", JSONObject().apply {
-                put("temperature", request.temperature.toDouble())
-                put("maxOutputTokens", request.maxTokens)
-            })
+            put("generationConfig", genConfig)
         }
 
         if (request.systemPrompt.isNotBlank()) {
@@ -226,6 +263,12 @@ class GeminiConnector(
             })
         }
 
+        val toolsArr = JSONArray()
+        if (request.enableNativeWebSearch) {
+            toolsArr.put(JSONObject().apply {
+                put("google_search", JSONObject())
+            })
+        }
         if (request.tools.isNotEmpty()) {
             val decls = JSONArray()
             request.tools.forEach { tool ->
@@ -235,9 +278,12 @@ class GeminiConnector(
                     put("parameters", JSONObject(tool.parametersJsonSchema))
                 })
             }
-            payload.put("tools", JSONArray().put(JSONObject().apply {
+            toolsArr.put(JSONObject().apply {
                 put("functionDeclarations", decls)
-            }))
+            })
+        }
+        if (toolsArr.length() > 0) {
+            payload.put("tools", toolsArr)
         }
 
         return payload

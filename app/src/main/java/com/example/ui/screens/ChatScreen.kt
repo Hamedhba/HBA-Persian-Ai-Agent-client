@@ -1,10 +1,12 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,10 +36,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -53,11 +57,14 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -106,7 +113,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
-import com.example.core.utilities.AttachmentExtractor
+import com.example.core.utilities.AttachmentManager
 import com.example.domain.model.AiModelInfo
 import com.example.domain.model.AppSettings
 import com.example.domain.model.AttachmentType
@@ -118,9 +125,14 @@ import com.example.domain.model.PricingSource
 import com.example.domain.model.Project
 import com.example.domain.model.ProviderConfig
 import com.example.domain.model.ProviderHealthStatus
+import com.example.domain.model.ReasoningEffort
+import com.example.domain.model.SearchEngineAvailability
+import com.example.domain.model.SearchEngineId
+import com.example.domain.model.SearchEngineStatusInfo
 import com.example.domain.model.ToolExecutionStatus
 import com.example.localization.BidiTextProcessor
 import com.example.localization.LocalAppStrings
+import com.example.reasoning.ReasoningCapabilityInfo
 import com.example.ui.PendingToolApproval
 import com.example.ui.components.BidiMarkdownView
 import com.example.ui.theme.AmberWarning
@@ -130,6 +142,7 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.ObsidianBlack
 import kotlinx.coroutines.launch
 import java.util.Locale
+import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -158,6 +171,24 @@ fun ChatScreen(
     onDeleteConversation: (String) -> Unit,
     projects: List<Project> = emptyList(),
     onMoveToProject: (Conversation, String?) -> Unit = { _, _ -> },
+    // Advanced Composer Modes: Web Search, Deep Reasoning, Current Time
+    webSearchEnabled: Boolean = false,
+    selectedSearchEngine: SearchEngineId = SearchEngineId.AUTOMATIC,
+    searchEngineStatuses: List<SearchEngineStatusInfo> = emptyList(),
+    isSearchingWeb: Boolean = false,
+    searchActivityLabel: String? = null,
+    deepReasoningEnabled: Boolean = false,
+    reasoningEffort: ReasoningEffort = ReasoningEffort.STANDARD,
+    activeReasoningCapability: ReasoningCapabilityInfo? = null,
+    includeCurrentTime: Boolean = false,
+    onToggleWebSearch: () -> Unit = {},
+    onSelectSearchEngine: (SearchEngineId) -> Unit = {},
+    onOpenSearchSettings: () -> Unit = {},
+    onToggleDeepReasoning: () -> Unit = {},
+    onSetReasoningEffort: (ReasoningEffort) -> Unit = {},
+    onToggleIncludeCurrentTime: () -> Unit = {},
+    onRetryWebSearch: (ChatMessage) -> Unit = {},
+    onShowBanner: (String) -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -167,12 +198,16 @@ fun ChatScreen(
     var inputText by remember { mutableStateOf("") }
     val pendingAttachments = remember { mutableStateListOf<MessageAttachment>() }
     var showModelPicker by remember { mutableStateOf(false) }
+    var showSearchEnginePicker by remember { mutableStateOf(false) }
+    var showEffortMenu by remember { mutableStateOf(false) }
+    var showAttachMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var editBuffer by remember { mutableStateOf("") }
     var renamingConv by remember { mutableStateOf(false) }
     var renameBuffer by remember { mutableStateOf("") }
     var movingToProject by remember { mutableStateOf(false) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
     val activeProviderId = activeConversation?.providerId ?: settings.defaultProviderId
     val activeModelId = activeConversation?.modelId ?: settings.defaultModelId
@@ -186,26 +221,46 @@ fun ChatScreen(
         p.isEnabled && (!p.requiresApiKey || configuredKeyIds.contains(p.id))
     }
 
-    val imagePicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri: Uri? ->
-        if (uri != null) {
+    val multiImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(AttachmentManager.MAX_ATTACHMENTS_PER_MESSAGE)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
             scope.launch {
-                AttachmentExtractor.fromImageUri(context, uri).onSuccess { att ->
-                    pendingAttachments.add(att)
-                }
+                val (added, errors) = AttachmentManager.attachMultipleUris(context, uris, pendingAttachments.size)
+                pendingAttachments.addAll(added)
+                errors.firstOrNull()?.let(onShowBanner)
             }
         }
     }
 
-    val docPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        if (uri != null) {
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success: Boolean ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (success && uri != null) {
             scope.launch {
-                AttachmentExtractor.fromDocumentUri(context, uri).onSuccess { att ->
-                    pendingAttachments.add(att)
-                }
+                AttachmentManager.attachUri(context, uri)
+                    .onSuccess { att ->
+                        if (pendingAttachments.size < AttachmentManager.MAX_ATTACHMENTS_PER_MESSAGE) {
+                            pendingAttachments.add(att)
+                        }
+                    }
+                    .onFailure { err ->
+                        err.message?.let(onShowBanner)
+                    }
+            }
+        }
+    }
+
+    val multiDocPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                val (added, errors) = AttachmentManager.attachMultipleUris(context, uris, pendingAttachments.size)
+                pendingAttachments.addAll(added)
+                errors.firstOrNull()?.let(onShowBanner)
             }
         }
     }
@@ -369,9 +424,6 @@ fun ChatScreen(
                 EmptyChatCanvas(
                     hasConfiguredProvider = hasAnyConfiguredProvider,
                     onSetupProviders = onNavigateToProviders,
-                    onPickSuggestion = { suggestion ->
-                        inputText = suggestion
-                    },
                 )
             } else {
                 LazyColumn(
@@ -392,6 +444,7 @@ fun ChatScreen(
                                 editBuffer = msg.content
                             },
                             onRegenerate = onRegenerate,
+                            onRetrySearch = { onRetryWebSearch(msg) },
                         )
                     }
                 }
@@ -448,6 +501,31 @@ fun ChatScreen(
             }
         }
 
+        // Live Web Search Indicator
+        AnimatedVisibility(visible = isSearchingWeb) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .testTag("searching_web_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(
+                        text = "${strings.searchingWeb} ${searchActivityLabel ?: selectedSearchEngine.displayName}...",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+        }
+
         // Composer Bar
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -461,7 +539,7 @@ fun ChatScreen(
                     .imePadding()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             ) {
-                // Pending Attachment Chips + Capability Notice
+                // Pending Attachment Cards + Vision / Extraction Warnings
                 if (pendingAttachments.isNotEmpty()) {
                     val hasImages = pendingAttachments.any { it.type == AttachmentType.IMAGE }
                     if (hasImages && activeModelInfo?.capabilities?.vision == false) {
@@ -472,29 +550,220 @@ fun ChatScreen(
                             modifier = Modifier.padding(bottom = 4.dp, start = 4.dp),
                         )
                     }
-                    Row(
+                    LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 6.dp),
+                            .padding(bottom = 6.dp)
+                            .testTag("pending_attachments_strip"),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        pendingAttachments.forEach { att ->
-                            AssistChip(
-                                onClick = { pendingAttachments.remove(att) },
-                                label = { Text(att.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                leadingIcon = {
-                                    Icon(
-                                        if (att.type == AttachmentType.IMAGE) Icons.Outlined.Image else Icons.Outlined.Description,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                trailingIcon = {
-                                    Icon(Icons.Outlined.Close, contentDescription = strings.delete, modifier = Modifier.size(14.dp))
-                                },
-                            )
+                        items(pendingAttachments, key = { it.id }) { att ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (att.extractionWarning != null) AmberWarning else MaterialTheme.colorScheme.outlineVariant,
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    if (att.type == AttachmentType.IMAGE && att.localUri != null) {
+                                        AsyncImage(
+                                            model = att.localUri,
+                                            contentDescription = att.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Description,
+                                            contentDescription = att.name,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.widthIn(max = 150.dp)) {
+                                        Text(
+                                            text = att.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val sizeStr = AttachmentManager.formatFileSize(att.sizeBytes)
+                                        val metaLine = listOfNotNull(
+                                            att.formatLabel.takeIf { it.isNotBlank() },
+                                            sizeStr.takeIf { it.isNotBlank() },
+                                        ).joinToString(" · ")
+                                        if (metaLine.isNotBlank()) {
+                                            Text(
+                                                text = metaLine,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        if (att.extractionWarning != null) {
+                                            Text(
+                                                text = att.extractionWarning,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = AmberWarning,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { pendingAttachments.remove(att) },
+                                        modifier = Modifier.size(30.dp).testTag("attach_remove_${att.id}"),
+                                    ) {
+                                        Icon(Icons.Outlined.Close, contentDescription = strings.delete, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
                         }
                     }
+                }
+
+                // Compact Composer Controls Strip: Web Search + Engine, Deep Reasoning + Effort, Current Time
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                        .testTag("composer_tools_row"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item {
+                        FilterChip(
+                            selected = webSearchEnabled,
+                            onClick = onToggleWebSearch,
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Public, contentDescription = strings.webSearch, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                val engineShort = if (selectedSearchEngine == SearchEngineId.AUTOMATIC) {
+                                    strings.searchAutomatic
+                                } else {
+                                    selectedSearchEngine.displayName
+                                }
+                                Text(
+                                    text = if (webSearchEnabled) "${strings.webSearch}: $engineShort" else strings.webSearch,
+                                    maxLines = 1,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            modifier = Modifier.testTag("web_search_toggle_chip"),
+                        )
+                    }
+                    item {
+                        AssistChip(
+                            onClick = { showSearchEnginePicker = true },
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Search, contentDescription = strings.searchEngine, modifier = Modifier.size(15.dp))
+                            },
+                            label = {
+                                Text(
+                                    text = if (selectedSearchEngine == SearchEngineId.AUTOMATIC) strings.searchAutomatic else selectedSearchEngine.displayName,
+                                    maxLines = 1,
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.size(15.dp))
+                            },
+                            modifier = Modifier.testTag("search_engine_picker_chip"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = deepReasoningEnabled,
+                            onClick = onToggleDeepReasoning,
+                            leadingIcon = {
+                                Icon(Icons.Outlined.Psychology, contentDescription = strings.deepReasoning, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(strings.deepReasoning, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            modifier = Modifier.testTag("deep_reasoning_toggle_chip"),
+                        )
+                    }
+                    if (deepReasoningEnabled) {
+                        item {
+                            Box {
+                                val effortLabel = when (reasoningEffort) {
+                                    ReasoningEffort.STANDARD -> strings.reasoningStandard
+                                    ReasoningEffort.HIGH -> strings.reasoningHigh
+                                    ReasoningEffort.MAXIMUM -> strings.reasoningMaximum
+                                }
+                                AssistChip(
+                                    onClick = { showEffortMenu = true },
+                                    label = { Text(effortLabel, maxLines = 1) },
+                                    trailingIcon = {
+                                        Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    },
+                                    modifier = Modifier.testTag("reasoning_effort_chip"),
+                                )
+                                DropdownMenu(expanded = showEffortMenu, onDismissRequest = { showEffortMenu = false }) {
+                                    ReasoningEffort.entries.forEach { eff ->
+                                        val lbl = when (eff) {
+                                            ReasoningEffort.STANDARD -> strings.reasoningStandard
+                                            ReasoningEffort.HIGH -> strings.reasoningHigh
+                                            ReasoningEffort.MAXIMUM -> strings.reasoningMaximum
+                                        }
+                                        DropdownMenuItem(
+                                            text = { Text(lbl) },
+                                            onClick = {
+                                                onSetReasoningEffort(eff)
+                                                showEffortMenu = false
+                                            },
+                                            modifier = Modifier.testTag("reasoning_effort_option_${eff.name}"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        FilterChip(
+                            selected = includeCurrentTime,
+                            onClick = onToggleIncludeCurrentTime,
+                            leadingIcon = {
+                                Icon(Icons.Outlined.AccessTime, contentDescription = strings.currentTime, modifier = Modifier.size(16.dp))
+                            },
+                            label = {
+                                Text(
+                                    text = if (includeCurrentTime) "${strings.currentTime}: ${TimeZone.getDefault().id}" else strings.currentTime,
+                                    maxLines = 1,
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedLeadingIconColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            modifier = Modifier.testTag("current_time_toggle_chip"),
+                        )
+                    }
+                }
+
+                // Honest Reasoning Model Capability Notice when Deep Reasoning is active on unsupported model
+                if (deepReasoningEnabled && activeReasoningCapability != null && !activeReasoningCapability.supportsReasoning && !settings.autoSelectReasoningModel) {
+                    Text(
+                        text = activeReasoningCapability.notice,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AmberWarning,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
                 }
 
                 val inputDir = remember(inputText) { BidiTextProcessor.detectDirection(inputText) }
@@ -502,21 +771,46 @@ fun ChatScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    IconButton(
-                        onClick = {
-                            imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                        modifier = Modifier.testTag("attach_image_button"),
-                    ) {
-                        Icon(Icons.Outlined.Image, contentDescription = strings.attachImage)
-                    }
-                    IconButton(
-                        onClick = {
-                            docPicker.launch(arrayOf("text/*", "application/json", "application/pdf"))
-                        },
-                        modifier = Modifier.testTag("attach_doc_button"),
-                    ) {
-                        Icon(Icons.Outlined.AttachFile, contentDescription = strings.attachDocument)
+                    Box {
+                        IconButton(
+                            onClick = { showAttachMenu = true },
+                            modifier = Modifier.size(48.dp).testTag("attach_menu_button"),
+                        ) {
+                            Icon(Icons.Outlined.AttachFile, contentDescription = strings.attachmentMenuTitle)
+                        }
+                        DropdownMenu(expanded = showAttachMenu, onDismissRequest = { showAttachMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(strings.attachCamera) },
+                                leadingIcon = { Icon(Icons.Outlined.CameraAlt, null) },
+                                onClick = {
+                                    showAttachMenu = false
+                                    val captureUri = AttachmentManager.createCameraUri(context)
+                                    pendingCameraUri = captureUri
+                                    cameraLauncher.launch(captureUri)
+                                },
+                                modifier = Modifier.testTag("attach_camera_option"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.attachGallery) },
+                                leadingIcon = { Icon(Icons.Outlined.Image, null) },
+                                onClick = {
+                                    showAttachMenu = false
+                                    multiImagePicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier.testTag("attach_image_button"),
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.attachFiles) },
+                                leadingIcon = { Icon(Icons.Outlined.Description, null) },
+                                onClick = {
+                                    showAttachMenu = false
+                                    multiDocPicker.launch(arrayOf("*/*"))
+                                },
+                                modifier = Modifier.testTag("attach_doc_button"),
+                            )
+                        }
                     }
 
                     CompositionLocalProvider(LocalLayoutDirection provides inputDir.toLayoutDirection()) {
@@ -570,6 +864,113 @@ fun ChatScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Search Engine Selector Bottom Sheet
+    if (showSearchEnginePicker) {
+        val displayStatuses = searchEngineStatuses.ifEmpty {
+            SearchEngineId.entries.map {
+                SearchEngineStatusInfo(
+                    engineId = it,
+                    availability = if (it.requiresApiKey) SearchEngineAvailability.REQUIRES_CREDENTIALS else SearchEngineAvailability.READY,
+                    statusDetail = if (it.requiresApiKey) strings.searchStatusKeyRequired else strings.searchStatusReady,
+                )
+            }
+        }
+        ModalBottomSheet(onDismissRequest = { showSearchEnginePicker = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(strings.searchEngine, style = MaterialTheme.typography.titleLarge)
+                    TextButton(
+                        onClick = {
+                            showSearchEnginePicker = false
+                            onOpenSearchSettings()
+                        },
+                        modifier = Modifier.testTag("open_search_settings_from_sheet"),
+                    ) {
+                        Icon(Icons.Outlined.Settings, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(strings.navSettings)
+                    }
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 200.dp, max = 440.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(displayStatuses, key = { it.engineId.name }) { st ->
+                        val isSelected = selectedSearchEngine == st.engineId
+                        val statusColor = when (st.availability) {
+                            SearchEngineAvailability.READY -> EmeraldHealthy
+                            SearchEngineAvailability.REQUIRES_CREDENTIALS -> AmberWarning
+                            SearchEngineAvailability.UNAVAILABLE -> MaterialTheme.colorScheme.error
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(12.dp),
+                                )
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                    else MaterialTheme.colorScheme.surface
+                                )
+                                .clickable {
+                                    onSelectSearchEngine(st.engineId)
+                                    showSearchEnginePicker = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("search_engine_option_${st.engineId.name}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (st.engineId == SearchEngineId.AUTOMATIC) strings.searchAutomatic else st.engineId.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                                Text(
+                                    text = st.statusDetail,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = statusColor.copy(alpha = 0.14f),
+                            ) {
+                                val statusLbl = when (st.availability) {
+                                    SearchEngineAvailability.READY -> strings.searchStatusReady
+                                    SearchEngineAvailability.REQUIRES_CREDENTIALS -> strings.searchStatusKeyRequired
+                                    SearchEngineAvailability.UNAVAILABLE -> strings.searchStatusUnavailable
+                                }
+                                Text(
+                                    text = statusLbl,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = statusColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
@@ -887,7 +1288,6 @@ fun ChatScreen(
 private fun EmptyChatCanvas(
     hasConfiguredProvider: Boolean,
     onSetupProviders: () -> Unit,
-    onPickSuggestion: (String) -> Unit,
 ) {
     val strings = LocalAppStrings.current
     Column(
@@ -925,9 +1325,8 @@ private fun EmptyChatCanvas(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.widthIn(max = 420.dp),
         )
-        Spacer(modifier = Modifier.height(18.dp))
-
         if (!hasConfiguredProvider) {
+            Spacer(modifier = Modifier.height(18.dp))
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                 shape = RoundedCornerShape(16.dp),
@@ -950,47 +1349,6 @@ private fun EmptyChatCanvas(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-
-        // Bilingual starter prompts (demonstrating mixed Persian/LTR & English)
-        val starters = listOf(
-            "برای نصب Nginx روی Ubuntu 24.04 از دستور apt استفاده کن و مراحل را توضیح بده.",
-            "Compare REST vs GraphQL in a clean Markdown table with pros and cons.",
-            "تاریخ امروز شمسی و میلادی چنده؟ با ابزار محاسبه کن.",
-        )
-        Column(
-            modifier = Modifier.widthIn(max = 460.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            starters.forEach { sample ->
-                val dir = BidiTextProcessor.detectDirection(sample)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { onPickSuggestion(sample) },
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides dir.toLayoutDirection()) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = BidiTextProcessor.isolateTechnicalTokensForDirection(sample, dir),
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -1002,11 +1360,14 @@ private fun ChatMessageBubble(
     isLastAssistant: Boolean,
     onEdit: () -> Unit,
     onRegenerate: () -> Unit,
+    onRetrySearch: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var showReasoning by remember { mutableStateOf(false) }
     var showToolLogs by remember { mutableStateOf(false) }
+    var showSources by remember { mutableStateOf(false) }
 
     val isUser = message.role == MessageRole.USER
     val containerColor = when {
@@ -1028,7 +1389,7 @@ private fun ChatMessageBubble(
             ),
             color = containerColor,
             border = if (!isUser && !message.isError) {
-                androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             } else null,
             modifier = Modifier.widthIn(max = 640.dp).let {
                 if (!isUser) it.fillMaxWidth() else it
@@ -1054,19 +1415,71 @@ private fun ChatMessageBubble(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        if (message.reasoningMetadata?.applied == true) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "${strings.deepReasoning}: ${message.reasoningMetadata.effort.name.lowercase()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                         if (message.isStreaming) {
                             CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
                         }
                     }
                 }
 
+                // Device Time Context Badge on User message (captured locally at send time)
+                if (isUser && message.timeContext != null) {
+                    val tc = message.timeContext
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(bottom = 6.dp).testTag("message_time_badge_${message.id}"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Outlined.AccessTime, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = "${tc.localDate} ${tc.localTime} · ${tc.timeZoneId} (${tc.utcOffset}) · ${strings.localClockBadge}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Honest Reasoning Notice if requested on unsupported model
+                if (!isUser && message.reasoningMetadata?.requested == true && !message.reasoningMetadata.applied && !message.reasoningMetadata.note.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    ) {
+                        Icon(Icons.Outlined.WarningAmber, null, tint = AmberWarning, modifier = Modifier.size(14.dp))
+                        Text(
+                            text = message.reasoningMetadata.note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberWarning,
+                        )
+                    }
+                }
+
                 // Attachments Preview
                 if (message.attachments.isNotEmpty()) {
-                    Row(
+                    LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(bottom = 8.dp),
                     ) {
-                        message.attachments.forEach { att ->
+                        items(message.attachments, key = { it.id }) { att ->
                             if (att.type == AttachmentType.IMAGE && att.localUri != null) {
                                 AsyncImage(
                                     model = att.localUri,
@@ -1077,9 +1490,18 @@ private fun ChatMessageBubble(
                                         .clip(RoundedCornerShape(10.dp)),
                                 )
                             } else {
+                                val meta = listOfNotNull(
+                                    att.formatLabel.takeIf { it.isNotBlank() },
+                                    AttachmentManager.formatFileSize(att.sizeBytes).takeIf { it.isNotBlank() },
+                                ).joinToString(" · ")
                                 AssistChip(
                                     onClick = {},
-                                    label = { Text(att.name, maxLines = 1) },
+                                    label = {
+                                        Text(
+                                            text = if (meta.isNotBlank()) "${att.name} ($meta)" else att.name,
+                                            maxLines = 1,
+                                        )
+                                    },
                                     leadingIcon = { Icon(Icons.Outlined.Description, null, modifier = Modifier.size(16.dp)) },
                                 )
                             }
@@ -1087,7 +1509,7 @@ private fun ChatMessageBubble(
                     }
                 }
 
-                // Reasoning / Thinking Collapsible
+                // Reasoning / Thinking Collapsible (public summaries only)
                 if (!message.reasoningContent.isNullOrBlank()) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -1101,7 +1523,7 @@ private fun ChatMessageBubble(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Psychology, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Reasoning", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                                Text(strings.deepReasoning, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                                 Icon(if (showReasoning) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, modifier = Modifier.size(16.dp))
                             }
                             AnimatedVisibility(visible = showReasoning) {
@@ -1184,6 +1606,118 @@ private fun ChatMessageBubble(
                             content = message.content,
                             markdownEnabled = markdownEnabled && !message.isError,
                         )
+                    }
+                }
+
+                // Web Search Sources / Citations Collapsible Card
+                if (!isUser && (message.citations.isNotEmpty() || message.searchMetadata != null)) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showSources = !showSources }
+                            .testTag("sources_card_${message.id}"),
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Public, null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                val engineText = message.searchMetadata?.actualEngineName.orEmpty()
+                                val fallbackTag = if (message.searchMetadata?.usedFallback == true) " · ${strings.searchFallbackNotice}" else ""
+                                Text(
+                                    text = "${strings.searchSourcesTitle} (${message.citations.size}) · $engineText$fallbackTag",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(if (showSources) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, modifier = Modifier.size(16.dp))
+                            }
+                            Text(
+                                text = strings.searchUnverifiedNotice,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            message.searchMetadata?.errorMessage?.let { note ->
+                                Text(
+                                    text = note,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AmberWarning,
+                                )
+                            }
+                            AnimatedVisibility(visible = showSources) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    message.citations.forEachIndexed { idx, cit ->
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surface,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    runCatching {
+                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(cit.url))
+                                                        context.startActivity(intent)
+                                                    }
+                                                },
+                                        ) {
+                                            Column(modifier = Modifier.padding(8.dp)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = "[${idx + 1}] ${cit.title}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                    Icon(
+                                                        Icons.AutoMirrored.Outlined.OpenInNew,
+                                                        contentDescription = strings.openInBrowser,
+                                                        modifier = Modifier.size(14.dp),
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                                Text(
+                                                    text = cit.url,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                if (!cit.publishedDate.isNullOrBlank()) {
+                                                    Text(
+                                                        text = cit.publishedDate,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                if (cit.snippet.isNotBlank()) {
+                                                    Text(
+                                                        text = cit.snippet,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (!message.isStreaming) {
+                                        OutlinedButton(
+                                            onClick = onRetrySearch,
+                                            modifier = Modifier.testTag("retry_search_button_${message.id}"),
+                                        ) {
+                                            Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(strings.retrySearch)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

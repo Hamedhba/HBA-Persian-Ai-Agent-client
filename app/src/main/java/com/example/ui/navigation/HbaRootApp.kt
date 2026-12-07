@@ -94,6 +94,7 @@ import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.CompareScreen
 import com.example.ui.screens.ModelsScreen
 import com.example.ui.screens.ProvidersScreen
+import com.example.ui.screens.SearchSettingsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.UsageScreen
 import com.example.ui.theme.HbaPersianAiTheme
@@ -107,6 +108,7 @@ enum class AppDestination {
     AGENT,
     USAGE,
     SETTINGS,
+    SEARCH_SETTINGS,
 }
 
 @Composable
@@ -130,6 +132,15 @@ fun HbaRootApp(viewModel: MainViewModel) {
     val agentLogs by viewModel.agentLogs.collectAsStateWithLifecycle()
     val usageRecords by viewModel.usageRecords.collectAsStateWithLifecycle()
     val customTools by viewModel.customTools.collectAsStateWithLifecycle()
+    val webSearchEnabled by viewModel.webSearchEnabled.collectAsStateWithLifecycle()
+    val selectedSearchEngine by viewModel.selectedSearchEngine.collectAsStateWithLifecycle()
+    val searchEngineStatuses by viewModel.searchEngineStatuses.collectAsStateWithLifecycle()
+    val isSearchingWeb by viewModel.isSearchingWeb.collectAsStateWithLifecycle()
+    val searchActivityLabel by viewModel.searchActivityLabel.collectAsStateWithLifecycle()
+    val deepReasoningEnabled by viewModel.deepReasoningEnabled.collectAsStateWithLifecycle()
+    val reasoningEffort by viewModel.reasoningEffort.collectAsStateWithLifecycle()
+    val activeReasoningCapability by viewModel.activeReasoningCapability.collectAsStateWithLifecycle()
+    val includeCurrentTime by viewModel.includeCurrentTime.collectAsStateWithLifecycle()
 
     HbaPersianAiTheme(
         darkTheme = settings.darkTheme,
@@ -141,6 +152,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
         val snackbarHostState = remember { SnackbarHostState() }
         var currentDestination by remember { mutableStateOf(AppDestination.CHAT) }
         var compareReturnDestination by remember { mutableStateOf(AppDestination.CHAT) }
+        var searchReturnDestination by remember { mutableStateOf(AppDestination.SETTINGS) }
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
         var pendingExportConv by remember { mutableStateOf<Conversation?>(null) }
 
@@ -174,6 +186,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
                 AppDestination.MODELS,
                 AppDestination.AGENT,
                 AppDestination.USAGE -> AppDestination.SETTINGS
+                AppDestination.SEARCH_SETTINGS -> searchReturnDestination
                 AppDestination.COMPARE -> compareReturnDestination
                 AppDestination.SETTINGS,
                 AppDestination.CHAT -> AppDestination.CHAT
@@ -227,6 +240,26 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onMoveToProject = { conv, projectId ->
                                     viewModel.moveConversationToProject(conv.id, projectId)
                                 },
+                                webSearchEnabled = webSearchEnabled,
+                                selectedSearchEngine = selectedSearchEngine,
+                                searchEngineStatuses = searchEngineStatuses,
+                                isSearchingWeb = isSearchingWeb,
+                                searchActivityLabel = searchActivityLabel,
+                                deepReasoningEnabled = deepReasoningEnabled,
+                                reasoningEffort = reasoningEffort,
+                                activeReasoningCapability = activeReasoningCapability,
+                                includeCurrentTime = includeCurrentTime,
+                                onToggleWebSearch = { viewModel.toggleWebSearch() },
+                                onSelectSearchEngine = { viewModel.selectSearchEngine(it) },
+                                onOpenSearchSettings = {
+                                    searchReturnDestination = AppDestination.CHAT
+                                    currentDestination = AppDestination.SEARCH_SETTINGS
+                                },
+                                onToggleDeepReasoning = { viewModel.toggleDeepReasoning() },
+                                onSetReasoningEffort = { viewModel.setReasoningEffort(it) },
+                                onToggleIncludeCurrentTime = { viewModel.toggleIncludeCurrentTime() },
+                                onRetryWebSearch = { msg -> viewModel.retryWebSearchForMessage(msg) },
+                                onShowBanner = { viewModel.showStatus(it) },
                             )
                             AppDestination.PROVIDERS -> ProvidersScreen(
                                 providers = providers,
@@ -320,6 +353,28 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                     compareReturnDestination = AppDestination.SETTINGS
                                     currentDestination = AppDestination.COMPARE
                                 },
+                                onOpenSearchSettings = {
+                                    searchReturnDestination = AppDestination.SETTINGS
+                                    currentDestination = AppDestination.SEARCH_SETTINGS
+                                },
+                                onUpdateAutoSelectReasoningModel = { viewModel.updateAutoSelectReasoningModel(it) },
+                                onUpdateAlwaysIncludeCurrentTime = { viewModel.updateAlwaysIncludeCurrentTime(it) },
+                            )
+                            AppDestination.SEARCH_SETTINGS -> SearchSettingsScreen(
+                                settings = settings,
+                                statuses = searchEngineStatuses,
+                                showDrawerButton = showDrawerButton,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onBack = { currentDestination = searchReturnDestination },
+                                onUpdateSearchSettings = { defEng, fallback, fetchPage, url ->
+                                    viewModel.updateSearchSettings(defEng, fallback, fetchPage, url)
+                                },
+                                onSaveSearchCredentials = { engine, key, cx ->
+                                    viewModel.saveSearchCredentials(engine, key, cx)
+                                },
+                                onDeleteSearchCredentials = { viewModel.deleteSearchCredentials(it) },
+                                onGetMaskedKey = { viewModel.getMaskedSearchApiKey(it) },
+                                onGetMaskedCseId = { viewModel.getMaskedGoogleCseId() },
                             )
                         }
                     }
@@ -339,6 +394,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
                             AppDestination.MODELS,
                             AppDestination.AGENT,
                             AppDestination.USAGE,
+                            AppDestination.SEARCH_SETTINGS,
                         )
                         primaryNavItems(strings).forEach { (dest, label, icon) ->
                             val selected = if (dest == AppDestination.SETTINGS) isSettingsSection else currentDestination == dest
@@ -745,6 +801,7 @@ private fun ConversationSidebarContent(
                 AppDestination.MODELS,
                 AppDestination.AGENT,
                 AppDestination.USAGE,
+                AppDestination.SEARCH_SETTINGS,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

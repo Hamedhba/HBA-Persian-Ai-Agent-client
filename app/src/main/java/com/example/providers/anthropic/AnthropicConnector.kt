@@ -6,6 +6,7 @@ import com.example.domain.model.AttachmentType
 import com.example.domain.model.MessageRole
 import com.example.domain.model.ModelCapabilities
 import com.example.domain.model.ProviderConfig
+import com.example.domain.model.SearchCitation
 import com.example.domain.model.StreamEvent
 import com.example.domain.model.ToolCallPayload
 import com.example.domain.model.UsageMetrics
@@ -14,6 +15,7 @@ import com.example.providers.interfaces.ChatRequest
 import com.example.providers.interfaces.HttpClientProvider
 import com.example.providers.interfaces.SseStreamExecutor
 import com.example.providers.interfaces.TestConnectionResult
+import com.example.reasoning.ReasoningCapabilityManager
 import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 import org.json.JSONArray
@@ -177,13 +179,16 @@ class AnthropicConnector(
             val id = obj.optString("id")
             if (id.isBlank()) continue
             val displayName = obj.optString("display_name").ifBlank { id }
+            val mLower = id.lowercase()
+            val supportsThinking = mLower.contains("claude-3-7") || mLower.contains("claude-sonnet-4") ||
+                mLower.contains("claude-opus-4") || mLower.contains("claude-haiku-4")
             list.add(
                 AiModelInfo(
                     id = id,
                     displayName = displayName,
                     providerId = provider.id,
                     providerName = provider.name,
-                    capabilities = ModelCapabilities(vision = true, tools = true),
+                    capabilities = ModelCapabilities(vision = true, tools = true, reasoning = supportsThinking),
                 )
             )
         }
@@ -196,6 +201,11 @@ class AnthropicConnector(
             if (msg.role == MessageRole.SYSTEM) return@forEach
             val role = if (msg.role == MessageRole.ASSISTANT) "assistant" else "user"
             val images = msg.attachments.filter { it.type == AttachmentType.IMAGE && !it.base64Data.isNullOrBlank() }
+            val pdfDocs = msg.attachments.filter {
+                it.type == AttachmentType.DOCUMENT &&
+                    it.mimeType.contains("pdf", ignoreCase = true) &&
+                    !it.base64Data.isNullOrBlank()
+            }
             val docsText = msg.attachments
                 .filter { !it.extractedText.isNullOrBlank() }
                 .joinToString("\n\n") { "[Attached file: ${it.name}]\n${it.extractedText}" }
@@ -212,6 +222,16 @@ class AnthropicConnector(
                     })
                 })
             }
+            pdfDocs.forEach { pdf ->
+                contentBlocks.put(JSONObject().apply {
+                    put("type", "document")
+                    put("source", JSONObject().apply {
+                        put("type", "base64")
+                        put("media_type", "application/pdf")
+                        put("data", pdf.base64Data)
+                    })
+                })
+            }
             contentBlocks.put(JSONObject().apply {
                 put("type", "text")
                 put("text", textBody.ifBlank { " " })
@@ -222,19 +242,41 @@ class AnthropicConnector(
             })
         }
 
+        val mLower = request.modelId.lowercase()
+        val applyThinking = request.reasoningConfig.enabled &&
+            (mLower.contains("claude-3-7") || mLower.contains("claude-sonnet-4") || mLower.contains("claude-opus-4") || mLower.contains("claude-haiku-4"))
+
         val payload = JSONObject().apply {
             put("model", request.modelId)
-            put("max_tokens", request.maxTokens)
-            put("temperature", request.temperature.toDouble())
             put("stream", true)
             put("messages", messagesArr)
             if (request.systemPrompt.isNotBlank()) {
                 put("system", request.systemPrompt)
             }
+            if (applyThinking) {
+                val budget = ReasoningCapabilityManager.anthropicThinkingBudget(request.reasoningConfig.effort)
+                val effectiveMaxTokens = maxOf(request.maxTokens, budget + 1024)
+                put("max_tokens", effectiveMaxTokens)
+                put("temperature", 1.0) // Required by Anthropic Extended Thinking API
+                put("thinking", JSONObject().apply {
+                    put("type", "enabled")
+                    put("budget_tokens", budget)
+                })
+            } else {
+                put("max_tokens", request.maxTokens)
+                put("temperature", request.temperature.toDouble())
+            }
         }
 
+        val toolsArr = JSONArray()
+        if (request.enableNativeWebSearch) {
+            toolsArr.put(JSONObject().apply {
+                put("type", "web_search_20250305")
+                put("name", "web_search")
+                put("max_uses", 5)
+            })
+        }
         if (request.tools.isNotEmpty()) {
-            val toolsArr = JSONArray()
             request.tools.forEach { tool ->
                 toolsArr.put(JSONObject().apply {
                     put("name", tool.name)
@@ -242,6 +284,8 @@ class AnthropicConnector(
                     put("input_schema", JSONObject(tool.parametersJsonSchema))
                 })
             }
+        }
+        if (toolsArr.length() > 0) {
             payload.put("tools", toolsArr)
         }
 

@@ -35,6 +35,19 @@ object ChatExportImportManager {
                     msg.providerId?.let { put("providerId", it) }
                     msg.providerName?.let { put("providerName", it) }
                     msg.modelId?.let { put("modelId", it) }
+                    if (msg.citations.isNotEmpty()) {
+                        val cArr = JSONArray()
+                        msg.citations.forEach { cit ->
+                            cArr.put(JSONObject().apply {
+                                put("title", cit.title)
+                                put("url", cit.url)
+                                put("snippet", cit.snippet)
+                                cit.publishedDate?.let { put("publishedDate", it) }
+                                put("engineName", cit.engineName)
+                            })
+                        }
+                        put("citations", cArr)
+                    }
                     put("timestampMs", msg.timestampMs)
                 })
             }

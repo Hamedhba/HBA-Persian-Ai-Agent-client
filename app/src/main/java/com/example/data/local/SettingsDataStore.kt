@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AgentSettings
 import com.example.domain.model.AppSettings
 import com.example.domain.model.RoutingStrategy
+import com.example.domain.model.SearchEngineId
 import com.example.domain.model.ToolPermissionMode
 import com.example.localization.AppLanguage
 import kotlinx.coroutines.flow.Flow
@@ -35,6 +36,12 @@ class SettingsRepository(private val context: Context) {
         val DEFAULT_MAX_TOKENS = intPreferencesKey("default_max_tokens")
         val DEFAULT_TEMPERATURE = floatPreferencesKey("default_temperature")
         val NETWORK_TIMEOUT_SECONDS = intPreferencesKey("network_timeout_seconds")
+        val DEFAULT_SEARCH_ENGINE = stringPreferencesKey("default_search_engine")
+        val SEARCH_FALLBACK_ENABLED = booleanPreferencesKey("search_fallback_enabled")
+        val FETCH_SEARCH_PAGE_CONTENT = booleanPreferencesKey("fetch_search_page_content")
+        val CUSTOM_SEARCH_URL = stringPreferencesKey("custom_search_url")
+        val AUTO_SELECT_REASONING_MODEL = booleanPreferencesKey("auto_select_reasoning_model")
+        val ALWAYS_INCLUDE_CURRENT_TIME = booleanPreferencesKey("always_include_current_time")
         val AGENT_SYSTEM_PROMPT = stringPreferencesKey("agent_system_prompt")
         val AGENT_CUSTOM_INSTRUCTIONS = stringPreferencesKey("agent_custom_instructions")
         val AGENT_MAX_ITERATIONS = intPreferencesKey("agent_max_iterations")
@@ -59,6 +66,14 @@ class SettingsRepository(private val context: Context) {
             defaultMaxOutputTokens = prefs[Keys.DEFAULT_MAX_TOKENS] ?: 4096,
             defaultTemperature = prefs[Keys.DEFAULT_TEMPERATURE] ?: 0.7f,
             networkTimeoutSeconds = prefs[Keys.NETWORK_TIMEOUT_SECONDS] ?: 60,
+            defaultSearchEngine = runCatching {
+                SearchEngineId.valueOf(prefs[Keys.DEFAULT_SEARCH_ENGINE] ?: SearchEngineId.AUTOMATIC.name)
+            }.getOrDefault(SearchEngineId.AUTOMATIC),
+            searchFallbackEnabled = prefs[Keys.SEARCH_FALLBACK_ENABLED] ?: true,
+            fetchSearchPageContent = prefs[Keys.FETCH_SEARCH_PAGE_CONTENT] ?: true,
+            customSearchUrl = prefs[Keys.CUSTOM_SEARCH_URL] ?: "",
+            autoSelectReasoningModel = prefs[Keys.AUTO_SELECT_REASONING_MODEL] ?: false,
+            alwaysIncludeCurrentTime = prefs[Keys.ALWAYS_INCLUDE_CURRENT_TIME] ?: false,
             agentSettings = AgentSettings(
                 systemPrompt = prefs[Keys.AGENT_SYSTEM_PROMPT] ?: defaultAgent.systemPrompt,
                 customInstructions = prefs[Keys.AGENT_CUSTOM_INSTRUCTIONS] ?: "",
@@ -106,6 +121,28 @@ class SettingsRepository(private val context: Context) {
             it[Keys.DEFAULT_TEMPERATURE] = temperature.coerceIn(0f, 2f)
             it[Keys.NETWORK_TIMEOUT_SECONDS] = networkTimeoutSeconds.coerceIn(10, 300)
         }
+    }
+
+    suspend fun updateSearchSettings(
+        defaultEngine: SearchEngineId,
+        fallbackEnabled: Boolean,
+        fetchPageContent: Boolean,
+        customSearchUrl: String,
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.DEFAULT_SEARCH_ENGINE] = defaultEngine.name
+            it[Keys.SEARCH_FALLBACK_ENABLED] = fallbackEnabled
+            it[Keys.FETCH_SEARCH_PAGE_CONTENT] = fetchPageContent
+            it[Keys.CUSTOM_SEARCH_URL] = customSearchUrl.trim()
+        }
+    }
+
+    suspend fun updateAutoSelectReasoningModel(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AUTO_SELECT_REASONING_MODEL] = enabled }
+    }
+
+    suspend fun updateAlwaysIncludeCurrentTime(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.ALWAYS_INCLUDE_CURRENT_TIME] = enabled }
     }
 
     suspend fun updateAgentSettings(agentSettings: AgentSettings) {

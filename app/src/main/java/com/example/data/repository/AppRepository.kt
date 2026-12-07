@@ -3,7 +3,9 @@ package com.example.data.repository
 import android.content.Context
 import com.example.agent.tools.ToolRegistry
 import com.example.core.security.AndroidKeyStoreSecureStorage
+import com.example.core.security.ApiKeyMasker
 import com.example.core.security.SecureKeyStore
+import com.example.core.time.DeviceTimeService
 import com.example.data.local.AppDao
 import com.example.data.local.ChatExportImportManager
 import com.example.data.local.CustomToolEntity
@@ -20,11 +22,16 @@ import com.example.domain.model.PricingSource
 import com.example.domain.model.Project
 import com.example.domain.model.ProviderConfig
 import com.example.domain.model.ProviderHealthStatus
+import com.example.domain.model.SearchEngineId
 import com.example.domain.model.UsageRecord
 import com.example.providers.BuiltInProviders
 import com.example.providers.ProviderFactory
 import com.example.providers.interfaces.TestConnectionResult
+import com.example.reasoning.ReasoningCapabilityManager
 import com.example.routing.SmartProviderRouter
+import com.example.search.SearchEngineSelector
+import com.example.search.SearchKeyStorage
+import com.example.search.WebSearchManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -37,6 +44,10 @@ class AppRepository(
     val providerFactory: ProviderFactory = ProviderFactory(),
     val toolRegistry: ToolRegistry = ToolRegistry(),
     val router: SmartProviderRouter = SmartProviderRouter(secureKeyStore),
+    val searchEngineSelector: SearchEngineSelector = SearchEngineSelector(secureKeyStore),
+    val webSearchManager: WebSearchManager = WebSearchManager(secureKeyStore, searchEngineSelector),
+    val reasoningManager: ReasoningCapabilityManager = ReasoningCapabilityManager(),
+    val deviceTimeService: DeviceTimeService = DeviceTimeService(),
 ) {
     val projectsFlow: Flow<List<Project>> =
         dao.observeProjects().map { list -> list.map { it.toDomain() } }
@@ -354,6 +365,37 @@ class AppRepository(
             )
         }
         toolRegistry.setCustomTools(allCustom)
+    }
+
+    suspend fun saveSearchApiKey(engineId: SearchEngineId, apiKey: String) {
+        val clean = apiKey.trim()
+        if (clean.isNotEmpty()) {
+            secureKeyStore.setApiKey(SearchKeyStorage.apiKeyId(engineId), clean)
+        }
+    }
+
+    suspend fun saveGoogleCseId(cx: String) {
+        val clean = cx.trim()
+        if (clean.isNotEmpty()) {
+            secureKeyStore.setApiKey(SearchKeyStorage.GOOGLE_CSE_ID_KEY, clean)
+        }
+    }
+
+    suspend fun getMaskedSearchApiKey(engineId: SearchEngineId): String {
+        val raw = secureKeyStore.getApiKey(SearchKeyStorage.apiKeyId(engineId))
+        return ApiKeyMasker.mask(raw)
+    }
+
+    suspend fun getMaskedGoogleCseId(): String {
+        val raw = secureKeyStore.getApiKey(SearchKeyStorage.GOOGLE_CSE_ID_KEY)
+        return ApiKeyMasker.mask(raw)
+    }
+
+    suspend fun deleteSearchApiKey(engineId: SearchEngineId) {
+        secureKeyStore.deleteApiKey(SearchKeyStorage.apiKeyId(engineId))
+        if (engineId == SearchEngineId.GOOGLE_CSE) {
+            secureKeyStore.deleteApiKey(SearchKeyStorage.GOOGLE_CSE_ID_KEY)
+        }
     }
 
     suspend fun exportAllConversationsJson(): String {

@@ -7,6 +7,8 @@ import com.example.domain.model.ChatMessage
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.MessageRole
 import com.example.domain.model.ProviderConfig
+import com.example.domain.model.ReasoningConfiguration
+import com.example.domain.model.SearchCitation
 import com.example.domain.model.StreamEvent
 import com.example.domain.model.ToolCallPayload
 import com.example.domain.model.ToolExecutionRecord
@@ -23,6 +25,7 @@ import java.util.UUID
 sealed interface AgentStreamUpdate {
     data class ContentDelta(val text: String) : AgentStreamUpdate
     data class ReasoningDelta(val text: String) : AgentStreamUpdate
+    data class CitationsUpdated(val citations: List<SearchCitation>) : AgentStreamUpdate
     data class ToolRecordAdded(val record: ToolExecutionRecord) : AgentStreamUpdate
     data class UsageUpdated(val usage: UsageMetrics) : AgentStreamUpdate
     data class LogRecorded(val log: AgentLogEntry) : AgentStreamUpdate
@@ -50,8 +53,11 @@ class AgentEngine(
         maxTokens: Int,
         temperature: Float,
         permissionRequester: ToolPermissionRequester,
+        systemPromptOverride: String? = null,
+        reasoningConfig: ReasoningConfiguration = ReasoningConfiguration(),
+        enableNativeWebSearch: Boolean = false,
     ): Flow<AgentStreamUpdate> = flow {
-        val effectiveSystemPrompt = buildString {
+        val effectiveSystemPrompt = systemPromptOverride ?: buildString {
             append(agentSettings.systemPrompt.trim())
             if (agentSettings.customInstructions.isNotBlank()) {
                 append("\n\nAdditional Instructions:\n")
@@ -90,6 +96,8 @@ class AgentEngine(
                 tools = activeTools,
                 maxTokens = maxTokens,
                 temperature = temperature,
+                reasoningConfig = reasoningConfig,
+                enableNativeWebSearch = enableNativeWebSearch,
             )
 
             connector.streamChat(request).collect { ev ->
@@ -100,6 +108,9 @@ class AgentEngine(
                     }
                     is StreamEvent.ReasoningDelta -> {
                         emit(AgentStreamUpdate.ReasoningDelta(ev.text))
+                    }
+                    is StreamEvent.CitationsReceived -> {
+                        emit(AgentStreamUpdate.CitationsUpdated(ev.citations))
                     }
                     is StreamEvent.ToolCallsRequested -> {
                         requestedCalls = ev.calls

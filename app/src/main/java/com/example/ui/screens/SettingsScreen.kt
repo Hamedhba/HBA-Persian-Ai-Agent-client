@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.ModelTraining
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
@@ -108,6 +109,9 @@ fun SettingsScreen(
     onOpenAgent: () -> Unit = {},
     onOpenUsage: () -> Unit = {},
     onOpenCompare: () -> Unit = {},
+    onOpenSearchSettings: () -> Unit = {},
+    onUpdateAutoSelectReasoningModel: (Boolean) -> Unit = {},
+    onUpdateAlwaysIncludeCurrentTime: (Boolean) -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -214,6 +218,13 @@ fun SettingsScreen(
                             tag = "settings_nav_compare",
                             onClick = onOpenCompare,
                         )
+                        SettingsNavRow(
+                            icon = Icons.Outlined.Public,
+                            title = strings.searchSettingsTitle,
+                            subtitle = strings.searchSettingsSubtitle,
+                            tag = "settings_nav_search",
+                            onClick = onOpenSearchSettings,
+                        )
                     }
                 }
             }
@@ -311,8 +322,32 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(strings.markdownEnabled, style = MaterialTheme.typography.bodyMedium)
+                            Text(strings.markdownEnabled, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             Switch(checked = markdownEnabled, onCheckedChange = { markdownEnabled = it })
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(strings.autoSelectReasoningModel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = settings.autoSelectReasoningModel,
+                                onCheckedChange = onUpdateAutoSelectReasoningModel,
+                                modifier = Modifier.testTag("auto_select_reasoning_switch"),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(strings.alwaysIncludeTime, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = settings.alwaysIncludeCurrentTime,
+                                onCheckedChange = onUpdateAlwaysIncludeCurrentTime,
+                                modifier = Modifier.testTag("always_include_time_switch"),
+                            )
                         }
                         Text("${strings.maxContextMessages}: $maxContext", style = MaterialTheme.typography.labelMedium)
                         Slider(value = maxContext.toFloat(), onValueChange = { maxContext = it.toInt() }, valueRange = 4f..60f)

@@ -10,6 +10,7 @@ import com.example.domain.model.ApiProtocol
 import com.example.domain.model.AttachmentType
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.Conversation
+import com.example.domain.model.DeviceTimeContext
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.MessageRole
 import com.example.domain.model.ModelCapabilities
@@ -18,10 +19,15 @@ import com.example.domain.model.PricingSource
 import com.example.domain.model.Project
 import com.example.domain.model.ProviderConfig
 import com.example.domain.model.ProviderHealthStatus
+import com.example.domain.model.ReasoningEffort
+import com.example.domain.model.ReasoningMetadata
+import com.example.domain.model.ReasoningSupportLevel
+import com.example.domain.model.SearchCitation
 import com.example.domain.model.ToolExecutionRecord
 import com.example.domain.model.ToolExecutionStatus
 import com.example.domain.model.UsageMetrics
 import com.example.domain.model.UsageRecord
+import com.example.domain.model.WebSearchMetadata
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -70,6 +76,10 @@ data class MessageEntity(
     val modelId: String?,
     val attachmentsJson: String,
     val toolRecordsJson: String,
+    val citationsJson: String = "[]",
+    val searchMetaJson: String? = null,
+    val timeContextJson: String? = null,
+    val reasoningMetaJson: String? = null,
     val usageJson: String?,
     val isError: Boolean,
     val timestampMs: Long,
@@ -276,6 +286,10 @@ object EntityMappers {
         modelId = modelId,
         attachments = decodeAttachments(attachmentsJson),
         toolRecords = decodeToolRecords(toolRecordsJson),
+        citations = decodeCitations(citationsJson),
+        searchMetadata = decodeSearchMetadata(searchMetaJson),
+        timeContext = decodeTimeContext(timeContextJson),
+        reasoningMetadata = decodeReasoningMetadata(reasoningMetaJson),
         usage = decodeUsage(usageJson),
         isError = isError,
         isStreaming = false,
@@ -293,6 +307,10 @@ object EntityMappers {
         modelId = modelId,
         attachmentsJson = encodeAttachments(attachments),
         toolRecordsJson = encodeToolRecords(toolRecords),
+        citationsJson = encodeCitations(citations),
+        searchMetaJson = encodeSearchMetadata(searchMetadata),
+        timeContextJson = encodeTimeContext(timeContext),
+        reasoningMetaJson = encodeReasoningMetadata(reasoningMetadata),
         usageJson = encodeUsage(usage),
         isError = isError,
         timestampMs = timestampMs,
@@ -354,9 +372,12 @@ object EntityMappers {
                 put("name", att.name)
                 put("mimeType", att.mimeType)
                 put("type", att.type.name)
+                put("sizeBytes", att.sizeBytes)
+                put("formatLabel", att.formatLabel)
+                if (att.extractionWarning != null) put("extractionWarning", att.extractionWarning)
                 if (att.extractedText != null) put("extractedText", att.extractedText)
                 if (att.localUri != null) put("localUri", att.localUri)
-                // Omit huge base64 from unbounded SQLite rows if overly large; keep thumbnails/reasonable sizes (< 512KB)
+                // Omit huge base64 from unbounded SQLite rows if overly large; keep reasonable sizes (< 512KB)
                 if (att.base64Data != null && att.base64Data.length <= 512_000) {
                     put("base64Data", att.base64Data)
                 }
@@ -379,6 +400,9 @@ object EntityMappers {
                     base64Data = obj.optString("base64Data").takeIf { it.isNotEmpty() },
                     extractedText = obj.optString("extractedText").takeIf { it.isNotEmpty() },
                     localUri = obj.optString("localUri").takeIf { it.isNotEmpty() },
+                    sizeBytes = obj.optLong("sizeBytes", 0L),
+                    formatLabel = obj.optString("formatLabel", ""),
+                    extractionWarning = obj.optString("extractionWarning").takeIf { it.isNotEmpty() },
                 )
             }
         }.getOrDefault(emptyList())
@@ -440,6 +464,130 @@ object EntityMappers {
                 totalTokens = if (obj.has("totalTokens")) obj.getInt("totalTokens") else null,
                 costUsd = if (obj.has("costUsd")) obj.getDouble("costUsd") else null,
                 pricingSource = runCatching { PricingSource.valueOf(obj.optString("pricingSource")) }.getOrDefault(PricingSource.UNAVAILABLE),
+            )
+        }.getOrNull()
+    }
+
+    private fun encodeCitations(list: List<SearchCitation>): String {
+        val arr = JSONArray()
+        list.forEach { c ->
+            arr.put(JSONObject().apply {
+                put("title", c.title)
+                put("url", c.url)
+                put("snippet", c.snippet)
+                c.publishedDate?.let { put("publishedDate", it) }
+                c.pageExtract?.let { put("pageExtract", it.take(1500)) }
+                put("engineName", c.engineName)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun decodeCitations(jsonStr: String): List<SearchCitation> {
+        if (jsonStr.isBlank() || jsonStr == "[]") return emptyList()
+        return runCatching {
+            val arr = JSONArray(jsonStr)
+            List(arr.length()) { idx ->
+                val obj = arr.getJSONObject(idx)
+                SearchCitation(
+                    title = obj.optString("title"),
+                    url = obj.optString("url"),
+                    snippet = obj.optString("snippet"),
+                    publishedDate = obj.optString("publishedDate").takeIf { it.isNotBlank() },
+                    pageExtract = obj.optString("pageExtract").takeIf { it.isNotBlank() },
+                    engineName = obj.optString("engineName"),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeSearchMetadata(meta: WebSearchMetadata?): String? {
+        if (meta == null) return null
+        return JSONObject().apply {
+            put("query", meta.query)
+            put("requestedEngineId", meta.requestedEngineId)
+            put("actualEngineId", meta.actualEngineId)
+            put("actualEngineName", meta.actualEngineName)
+            put("usedFallback", meta.usedFallback)
+            put("isProviderNative", meta.isProviderNative)
+            meta.errorMessage?.let { put("errorMessage", it) }
+            put("timestampMs", meta.timestampMs)
+        }.toString()
+    }
+
+    private fun decodeSearchMetadata(jsonStr: String?): WebSearchMetadata? {
+        if (jsonStr.isNullOrBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            WebSearchMetadata(
+                query = obj.optString("query"),
+                requestedEngineId = obj.optString("requestedEngineId"),
+                actualEngineId = obj.optString("actualEngineId"),
+                actualEngineName = obj.optString("actualEngineName"),
+                usedFallback = obj.optBoolean("usedFallback", false),
+                isProviderNative = obj.optBoolean("isProviderNative", false),
+                errorMessage = obj.optString("errorMessage").takeIf { it.isNotBlank() },
+                timestampMs = obj.optLong("timestampMs", 0L),
+            )
+        }.getOrNull()
+    }
+
+    private fun encodeTimeContext(ctx: DeviceTimeContext?): String? {
+        if (ctx == null) return null
+        return JSONObject().apply {
+            put("localDate", ctx.localDate)
+            put("localTime", ctx.localTime)
+            put("timeZoneId", ctx.timeZoneId)
+            put("utcOffset", ctx.utcOffset)
+            put("utcTimestampIso", ctx.utcTimestampIso)
+            put("localeTag", ctx.localeTag)
+            put("jalaliDate", ctx.jalaliDate)
+            put("isDstActive", ctx.isDstActive)
+            ctx.unavailableReason?.let { put("unavailableReason", it) }
+        }.toString()
+    }
+
+    private fun decodeTimeContext(jsonStr: String?): DeviceTimeContext? {
+        if (jsonStr.isNullOrBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            DeviceTimeContext(
+                localDate = obj.optString("localDate"),
+                localTime = obj.optString("localTime"),
+                timeZoneId = obj.optString("timeZoneId"),
+                utcOffset = obj.optString("utcOffset"),
+                utcTimestampIso = obj.optString("utcTimestampIso"),
+                localeTag = obj.optString("localeTag"),
+                jalaliDate = obj.optString("jalaliDate"),
+                isDstActive = obj.optBoolean("isDstActive", false),
+                unavailableReason = obj.optString("unavailableReason").takeIf { it.isNotBlank() },
+            )
+        }.getOrNull()
+    }
+
+    private fun encodeReasoningMetadata(meta: ReasoningMetadata?): String? {
+        if (meta == null) return null
+        return JSONObject().apply {
+            put("requested", meta.requested)
+            put("effort", meta.effort.name)
+            put("applied", meta.applied)
+            put("supportLevel", meta.supportLevel.name)
+            put("exposesSummary", meta.exposesSummary)
+            meta.note?.let { put("note", it) }
+        }.toString()
+    }
+
+    private fun decodeReasoningMetadata(jsonStr: String?): ReasoningMetadata? {
+        if (jsonStr.isNullOrBlank()) return null
+        return runCatching {
+            val obj = JSONObject(jsonStr)
+            ReasoningMetadata(
+                requested = obj.optBoolean("requested", false),
+                effort = runCatching { ReasoningEffort.valueOf(obj.optString("effort")) }.getOrDefault(ReasoningEffort.STANDARD),
+                applied = obj.optBoolean("applied", false),
+                supportLevel = runCatching { ReasoningSupportLevel.valueOf(obj.optString("supportLevel")) }.getOrDefault(ReasoningSupportLevel.UNKNOWN),
+                exposesSummary = obj.optBoolean("exposesSummary", false),
+                note = obj.optString("note").takeIf { it.isNotBlank() },
             )
         }.getOrNull()
     }

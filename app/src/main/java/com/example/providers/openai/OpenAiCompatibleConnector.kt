@@ -8,6 +8,7 @@ import com.example.domain.model.ModelCapabilities
 import com.example.domain.model.ModelPricing
 import com.example.domain.model.PricingSource
 import com.example.domain.model.ProviderConfig
+import com.example.domain.model.SearchCitation
 import com.example.domain.model.StreamEvent
 import com.example.domain.model.ToolCallPayload
 import com.example.domain.model.UsageMetrics
@@ -16,6 +17,7 @@ import com.example.providers.interfaces.ChatRequest
 import com.example.providers.interfaces.HttpClientProvider
 import com.example.providers.interfaces.SseStreamExecutor
 import com.example.providers.interfaces.TestConnectionResult
+import com.example.reasoning.ReasoningCapabilityManager
 import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 import org.json.JSONArray
@@ -108,6 +110,27 @@ class OpenAiCompatibleConnector(
                     )
                 }
 
+                // Perplexity native citations array if present
+                json.optJSONArray("citations")?.let { citArr ->
+                    val parsedCitations = buildList {
+                        for (i in 0 until citArr.length()) {
+                            val url = citArr.optString(i)
+                            if (url.isNotBlank()) {
+                                add(
+                                    SearchCitation(
+                                        title = url.substringAfter("://").substringBefore('/'),
+                                        url = url,
+                                        engineName = request.provider.name,
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    if (parsedCitations.isNotEmpty()) {
+                        events.add(StreamEvent.CitationsReceived(parsedCitations))
+                    }
+                }
+
                 val choices = json.optJSONArray("choices") ?: return@streamPost events
                 if (choices.length() > 0) {
                     val choice = choices.getJSONObject(0)
@@ -118,6 +141,7 @@ class OpenAiCompatibleConnector(
                     val delta = choice.optJSONObject("delta")
                     if (delta != null) {
                         val reasoning = delta.optString("reasoning_content", "")
+                            .ifEmpty { delta.optString("reasoning", "") }
                         if (reasoning.isNotEmpty()) {
                             events.add(StreamEvent.ReasoningDelta(reasoning))
                         }
@@ -319,12 +343,30 @@ class OpenAiCompatibleConnector(
             }
         }
 
+        val isOpenAiReasoning = ReasoningCapabilityManager.isOpenAiReasoningModelId(request.modelId)
         val payload = JSONObject().apply {
             put("model", request.modelId)
             put("messages", messagesJson)
             put("stream", true)
-            put("max_tokens", request.maxTokens)
-            put("temperature", request.temperature.toDouble())
+            if (isOpenAiReasoning && request.provider.id == "openai") {
+                put("max_completion_tokens", request.maxTokens)
+            } else {
+                put("max_tokens", request.maxTokens)
+                put("temperature", request.temperature.toDouble())
+            }
+        }
+
+        if (request.reasoningConfig.enabled) {
+            val m = request.modelId.lowercase()
+            when {
+                isOpenAiReasoning || m.contains("grok-3-mini") || m.contains("grok-4") || request.provider.id == "openrouter" -> {
+                    payload.put("reasoning_effort", request.reasoningConfig.effort.apiValue)
+                }
+            }
+        }
+
+        if (request.enableNativeWebSearch && request.provider.id == "openai" && request.modelId.contains("search-preview", ignoreCase = true)) {
+            payload.put("web_search_options", JSONObject())
         }
 
         if (request.provider.id in setOf("openai", "openrouter", "deepseek", "groq", "together", "fireworks")) {

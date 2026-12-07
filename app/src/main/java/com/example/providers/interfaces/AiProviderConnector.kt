@@ -5,6 +5,7 @@ import com.example.domain.model.AgentToolDefinition
 import com.example.domain.model.AiModelInfo
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.ProviderConfig
+import com.example.domain.model.ReasoningConfiguration
 import com.example.domain.model.StreamEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -28,6 +29,8 @@ data class ChatRequest(
     val tools: List<AgentToolDefinition> = emptyList(),
     val maxTokens: Int = provider.maxOutputTokens,
     val temperature: Float = provider.temperature,
+    val reasoningConfig: ReasoningConfiguration = ReasoningConfiguration(),
+    val enableNativeWebSearch: Boolean = false,
 )
 
 data class TestConnectionResult(

@@ -18,14 +18,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AgentLogEntity::class,
         CustomToolEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class HbaDatabase : RoomDatabase() {
     abstract fun appDao(): AppDao
 
     companion object {
-        // Explicit migration preserving existing user chat history
+        // Explicit migrations preserving existing user chat history
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -35,13 +35,22 @@ abstract class HbaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `citationsJson` TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `searchMetaJson` TEXT")
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `timeContextJson` TEXT")
+                db.execSQL("ALTER TABLE `messages` ADD COLUMN `reasoningMetaJson` TEXT")
+            }
+        }
+
         fun create(context: Context): HbaDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 HbaDatabase::class.java,
                 "hba_persian_ai.db"
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
 
         fun createInMemory(context: Context): HbaDatabase =

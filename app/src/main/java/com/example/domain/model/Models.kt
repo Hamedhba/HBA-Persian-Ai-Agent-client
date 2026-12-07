@@ -108,6 +108,101 @@ data class MessageAttachment(
     val base64Data: String? = null,
     val extractedText: String? = null,
     val localUri: String? = null,
+    val sizeBytes: Long = 0L,
+    val formatLabel: String = "",
+    val extractionWarning: String? = null,
+)
+
+enum class SearchEngineId(
+    val displayName: String,
+    val requiresApiKey: Boolean,
+    val requiresSecondaryId: Boolean = false,
+) {
+    AUTOMATIC("Automatic", requiresApiKey = false),
+    TAVILY("Tavily", requiresApiKey = true),
+    BRAVE("Brave Search", requiresApiKey = true),
+    EXA("Exa", requiresApiKey = true),
+    SERPER("Serper", requiresApiKey = true),
+    GOOGLE_CSE("Google Custom Search", requiresApiKey = true, requiresSecondaryId = true),
+    BING("Bing Search", requiresApiKey = true),
+    SERPAPI("SerpAPI", requiresApiKey = true),
+    PERPLEXITY("Perplexity Search", requiresApiKey = true),
+    DUCKDUCKGO("DuckDuckGo", requiresApiKey = false),
+    PROVIDER_NATIVE("AI Provider Web Search", requiresApiKey = false),
+    CUSTOM("Custom Search API", requiresApiKey = false),
+}
+
+enum class SearchEngineAvailability {
+    READY,
+    REQUIRES_CREDENTIALS,
+    UNAVAILABLE,
+}
+
+data class SearchEngineStatusInfo(
+    val engineId: SearchEngineId,
+    val availability: SearchEngineAvailability,
+    val statusDetail: String,
+    val hasKeyConfigured: Boolean = false,
+    val hasSecondaryConfigured: Boolean = false,
+)
+
+data class SearchCitation(
+    val title: String,
+    val url: String,
+    val snippet: String = "",
+    val publishedDate: String? = null,
+    val pageExtract: String? = null,
+    val engineName: String = "",
+)
+
+data class WebSearchMetadata(
+    val query: String,
+    val requestedEngineId: String,
+    val actualEngineId: String,
+    val actualEngineName: String,
+    val usedFallback: Boolean = false,
+    val isProviderNative: Boolean = false,
+    val errorMessage: String? = null,
+    val timestampMs: Long = System.currentTimeMillis(),
+)
+
+enum class ReasoningEffort(val apiValue: String) {
+    STANDARD("medium"),
+    HIGH("high"),
+    MAXIMUM("high"),
+}
+
+enum class ReasoningSupportLevel {
+    FULL_CONFIGURABLE,
+    MODEL_FIXED,
+    UNSUPPORTED,
+    UNKNOWN,
+}
+
+data class ReasoningConfiguration(
+    val enabled: Boolean = false,
+    val effort: ReasoningEffort = ReasoningEffort.STANDARD,
+)
+
+data class ReasoningMetadata(
+    val requested: Boolean = false,
+    val effort: ReasoningEffort = ReasoningEffort.STANDARD,
+    val applied: Boolean = false,
+    val supportLevel: ReasoningSupportLevel = ReasoningSupportLevel.UNKNOWN,
+    val exposesSummary: Boolean = false,
+    val note: String? = null,
+)
+
+data class DeviceTimeContext(
+    val localDate: String,
+    val localTime: String,
+    val timeZoneId: String,
+    val utcOffset: String,
+    val utcTimestampIso: String,
+    val localeTag: String,
+    val jalaliDate: String = "",
+    val isDstActive: Boolean = false,
+    val unavailableReason: String? = null,
 )
 
 data class UsageMetrics(
@@ -145,6 +240,10 @@ data class ChatMessage(
     val modelId: String? = null,
     val attachments: List<MessageAttachment> = emptyList(),
     val toolRecords: List<ToolExecutionRecord> = emptyList(),
+    val citations: List<SearchCitation> = emptyList(),
+    val searchMetadata: WebSearchMetadata? = null,
+    val timeContext: DeviceTimeContext? = null,
+    val reasoningMetadata: ReasoningMetadata? = null,
     val usage: UsageMetrics? = null,
     val isError: Boolean = false,
     val isStreaming: Boolean = false,
@@ -208,6 +307,12 @@ data class AppSettings(
     val defaultMaxOutputTokens: Int = 4096,
     val defaultTemperature: Float = 0.7f,
     val networkTimeoutSeconds: Int = 60,
+    val defaultSearchEngine: SearchEngineId = SearchEngineId.AUTOMATIC,
+    val searchFallbackEnabled: Boolean = true,
+    val fetchSearchPageContent: Boolean = true,
+    val customSearchUrl: String = "",
+    val autoSelectReasoningModel: Boolean = false,
+    val alwaysIncludeCurrentTime: Boolean = false,
     val agentSettings: AgentSettings = AgentSettings(),
 )
 
@@ -238,6 +343,7 @@ data class AgentLogEntry(
 sealed interface StreamEvent {
     data class ContentDelta(val text: String) : StreamEvent
     data class ReasoningDelta(val text: String) : StreamEvent
+    data class CitationsReceived(val citations: List<SearchCitation>) : StreamEvent
     data class ToolCallsRequested(val calls: List<ToolCallPayload>) : StreamEvent
     data class UsageUpdate(val usage: UsageMetrics) : StreamEvent
     data object Completed : StreamEvent

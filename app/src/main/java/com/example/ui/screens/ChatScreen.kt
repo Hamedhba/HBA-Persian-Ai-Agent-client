@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Menu
@@ -114,6 +115,7 @@ import com.example.domain.model.Conversation
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.MessageRole
 import com.example.domain.model.PricingSource
+import com.example.domain.model.Project
 import com.example.domain.model.ProviderConfig
 import com.example.domain.model.ProviderHealthStatus
 import com.example.domain.model.ToolExecutionStatus
@@ -154,6 +156,8 @@ fun ChatScreen(
     onClearConversation: () -> Unit,
     onExportConversation: (Conversation) -> Unit,
     onDeleteConversation: (String) -> Unit,
+    projects: List<Project> = emptyList(),
+    onMoveToProject: (Conversation, String?) -> Unit = { _, _ -> },
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -168,11 +172,15 @@ fun ChatScreen(
     var editBuffer by remember { mutableStateOf("") }
     var renamingConv by remember { mutableStateOf(false) }
     var renameBuffer by remember { mutableStateOf("") }
+    var movingToProject by remember { mutableStateOf(false) }
 
     val activeProviderId = activeConversation?.providerId ?: settings.defaultProviderId
     val activeModelId = activeConversation?.modelId ?: settings.defaultModelId
     val activeProvider = providers.firstOrNull { it.id == activeProviderId }
     val activeModelInfo = models.firstOrNull { it.providerId == activeProviderId && it.id == activeModelId }
+    val activeProject = remember(projects, activeConversation?.projectId) {
+        activeConversation?.projectId?.let { pId -> projects.firstOrNull { it.id == pId } }
+    }
 
     val hasAnyConfiguredProvider = providers.any { p ->
         p.isEnabled && (!p.requiresApiKey || configuredKeyIds.contains(p.id))
@@ -257,11 +265,13 @@ fun ChatScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            val providerLabel = activeProvider?.name ?: activeProviderId
                             Text(
-                                text = activeProvider?.name ?: activeProviderId,
+                                text = if (activeProject != null) "$providerLabel · ${activeProject.name}" else providerLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Icon(
@@ -313,6 +323,15 @@ fun ChatScreen(
                                     renameBuffer = activeConversation.title
                                     renamingConv = true
                                 }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.moveToProject) },
+                                leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) },
+                                onClick = {
+                                    showMoreMenu = false
+                                    movingToProject = true
+                                },
+                                modifier = Modifier.testTag("chat_move_to_project_menu_item"),
                             )
                             DropdownMenuItem(
                                 text = { Text(strings.exportChat) },
@@ -796,6 +815,69 @@ fun ChatScreen(
             },
             dismissButton = {
                 TextButton(onClick = { renamingConv = false }) { Text(strings.cancel) }
+            },
+        )
+    }
+
+    // Move Conversation to Project Dialog
+    if (movingToProject && activeConversation != null) {
+        AlertDialog(
+            onDismissRequest = { movingToProject = false },
+            title = { Text(strings.moveToProject) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val isUnassigned = activeConversation.projectId == null
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isUnassigned) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            )
+                            .clickable {
+                                onMoveToProject(activeConversation, null)
+                                movingToProject = false
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(strings.noProject, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        if (isUnassigned) {
+                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    projects.forEach { proj ->
+                        val isCurrent = activeConversation.projectId == proj.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                )
+                                .clickable {
+                                    onMoveToProject(activeConversation, proj.id)
+                                    movingToProject = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(proj.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            if (isCurrent) {
+                                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { movingToProject = false }) { Text(strings.close) }
             },
         )
     }

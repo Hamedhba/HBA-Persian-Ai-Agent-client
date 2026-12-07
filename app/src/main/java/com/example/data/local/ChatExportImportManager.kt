@@ -41,6 +41,7 @@ object ChatExportImportManager {
             convArray.put(JSONObject().apply {
                 put("id", conv.id)
                 put("title", conv.title)
+                conv.projectId?.let { put("projectId", it) }
                 put("isPinned", conv.isPinned)
                 conv.providerId?.let { put("providerId", it) }
                 conv.modelId?.let { put("modelId", it) }
@@ -66,6 +67,7 @@ object ChatExportImportManager {
             val conv = Conversation(
                 id = convId,
                 title = cObj.optString("title", "Imported Chat"),
+                projectId = cObj.optString("projectId").takeIf { it.isNotBlank() },
                 isPinned = cObj.optBoolean("isPinned", false),
                 providerId = cObj.optString("providerId").takeIf { it.isNotBlank() },
                 modelId = cObj.optString("modelId").takeIf { it.isNotBlank() },

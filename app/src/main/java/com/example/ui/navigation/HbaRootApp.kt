@@ -24,29 +24,39 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CompareArrows
+import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Hub
-import androidx.compose.material.icons.outlined.ModelTraining
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
@@ -55,6 +65,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +77,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +85,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.Conversation
+import com.example.domain.model.Project
+import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.ui.MainViewModel
 import com.example.ui.screens.AgentScreen
@@ -98,6 +112,8 @@ enum class AppDestination {
 @Composable
 fun HbaRootApp(viewModel: MainViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val projects by viewModel.projects.collectAsStateWithLifecycle()
+    val activeProjectId by viewModel.activeProjectId.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
     val activeConversationId by viewModel.activeConversationId.collectAsStateWithLifecycle()
     val activeMessages by viewModel.activeMessages.collectAsStateWithLifecycle()
@@ -124,6 +140,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
         val scope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         var currentDestination by remember { mutableStateOf(AppDestination.CHAT) }
+        var compareReturnDestination by remember { mutableStateOf(AppDestination.CHAT) }
         val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
         var pendingExportConv by remember { mutableStateOf<Conversation?>(null) }
 
@@ -150,9 +167,17 @@ fun HbaRootApp(viewModel: MainViewModel) {
             }
         }
 
-        // Handle hardware back button cleanly from secondary destinations
+        // Settings-hosted sub-pages navigate back to Settings first; Chat is home
         BackHandler(enabled = currentDestination != AppDestination.CHAT) {
-            currentDestination = AppDestination.CHAT
+            currentDestination = when (currentDestination) {
+                AppDestination.PROVIDERS,
+                AppDestination.MODELS,
+                AppDestination.AGENT,
+                AppDestination.USAGE -> AppDestination.SETTINGS
+                AppDestination.COMPARE -> compareReturnDestination
+                AppDestination.SETTINGS,
+                AppDestination.CHAT -> AppDestination.CHAT
+            }
         }
 
         val activeConversation = conversations.firstOrNull { it.id == activeConversationId }
@@ -198,6 +223,10 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                     exportConvLauncher.launch("${conv.title.take(24).replace(' ', '_')}.json")
                                 },
                                 onDeleteConversation = { id -> viewModel.deleteConversation(id) },
+                                projects = projects,
+                                onMoveToProject = { conv, projectId ->
+                                    viewModel.moveConversationToProject(conv.id, projectId)
+                                },
                             )
                             AppDestination.PROVIDERS -> ProvidersScreen(
                                 providers = providers,
@@ -218,6 +247,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onToggleEnabled = { viewModel.toggleProviderEnabled(it) },
                                 onTestConnection = { viewModel.testProviderConnection(it) },
                                 onFetchModels = { viewModel.refreshModels(it) },
+                                onBack = { currentDestination = AppDestination.SETTINGS },
                             )
                             AppDestination.MODELS -> ModelsScreen(
                                 providers = providers,
@@ -232,6 +262,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                     viewModel.setConversationProviderAndModel(pId, mId)
                                     currentDestination = AppDestination.CHAT
                                 },
+                                onBack = { currentDestination = AppDestination.SETTINGS },
                             )
                             AppDestination.COMPARE -> CompareScreen(
                                 providers = providers,
@@ -246,6 +277,9 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                     viewModel.adoptComparisonPanel(prompt, panel)
                                     currentDestination = AppDestination.CHAT
                                 },
+                                onBack = if (compareReturnDestination == AppDestination.SETTINGS) {
+                                    { currentDestination = AppDestination.SETTINGS }
+                                } else null,
                             )
                             AppDestination.AGENT -> AgentScreen(
                                 agentSettings = settings.agentSettings,
@@ -256,11 +290,13 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onUpdateAgentSettings = { viewModel.updateAgentSettings(it) },
                                 onAddCustomTool = { name, desc, url -> viewModel.addCustomWebhookTool(name, desc, url) },
                                 onDeleteCustomTool = { viewModel.deleteCustomTool(it) },
+                                onBack = { currentDestination = AppDestination.SETTINGS },
                             )
                             AppDestination.USAGE -> UsageScreen(
                                 records = usageRecords,
                                 showDrawerButton = showDrawerButton,
                                 onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onBack = { currentDestination = AppDestination.SETTINGS },
                             )
                             AppDestination.SETTINGS -> SettingsScreen(
                                 settings = settings,
@@ -276,6 +312,14 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onImportJson = { viewModel.importConversations(it) },
                                 onDeleteAllConversations = { viewModel.deleteAllConversations() },
                                 onShowMessage = { viewModel.showStatus(it) },
+                                onOpenProviders = { currentDestination = AppDestination.PROVIDERS },
+                                onOpenModels = { currentDestination = AppDestination.MODELS },
+                                onOpenAgent = { currentDestination = AppDestination.AGENT },
+                                onOpenUsage = { currentDestination = AppDestination.USAGE },
+                                onOpenCompare = {
+                                    compareReturnDestination = AppDestination.SETTINGS
+                                    currentDestination = AppDestination.COMPARE
+                                },
                             )
                         }
                     }
@@ -283,16 +327,27 @@ fun HbaRootApp(viewModel: MainViewModel) {
             }
 
             if (isExpandedTablet) {
-                // Canonical Tablet Layout: NavigationRail + Persistent Sidebar + Content
+                // Canonical Tablet Layout: Slim NavigationRail + Persistent Projects & Chats Sidebar + Content
                 Row(modifier = Modifier.fillMaxSize()) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surface,
                     ) {
                         Spacer(modifier = Modifier.height(12.dp))
-                        destinationItems(strings).forEach { (dest, label, icon) ->
+                        val isSettingsSection = currentDestination in setOf(
+                            AppDestination.SETTINGS,
+                            AppDestination.PROVIDERS,
+                            AppDestination.MODELS,
+                            AppDestination.AGENT,
+                            AppDestination.USAGE,
+                        )
+                        primaryNavItems(strings).forEach { (dest, label, icon) ->
+                            val selected = if (dest == AppDestination.SETTINGS) isSettingsSection else currentDestination == dest
                             NavigationRailItem(
-                                selected = currentDestination == dest,
-                                onClick = { currentDestination = dest },
+                                selected = selected,
+                                onClick = {
+                                    if (dest == AppDestination.COMPARE) compareReturnDestination = AppDestination.CHAT
+                                    currentDestination = dest
+                                },
                                 icon = { Icon(icon, contentDescription = label) },
                                 label = { Text(label, maxLines = 1) },
                             )
@@ -302,13 +357,22 @@ fun HbaRootApp(viewModel: MainViewModel) {
                         Surface(
                             color = MaterialTheme.colorScheme.surface,
                             tonalElevation = 1.dp,
-                            modifier = Modifier.width(280.dp).fillMaxHeight(),
+                            modifier = Modifier.width(296.dp).fillMaxHeight(),
                         ) {
                             ConversationSidebarContent(
+                                projects = projects,
+                                activeProjectId = activeProjectId,
                                 conversations = conversations,
                                 activeConversationId = activeConversationId,
                                 currentDestination = currentDestination,
                                 includeNavLinks = false,
+                                onSelectProject = { viewModel.selectProjectFilter(it) },
+                                onCreateProject = { name, desc -> viewModel.createProject(name, desc) },
+                                onRenameProject = { proj, name, desc -> viewModel.renameProject(proj, name, desc) },
+                                onDeleteProject = { viewModel.deleteProject(it) },
+                                onMoveConversationToProject = { convId, projId ->
+                                    viewModel.moveConversationToProject(convId, projId)
+                                },
                                 onNewChat = {
                                     viewModel.startNewConversation()
                                     currentDestination = AppDestination.CHAT
@@ -319,7 +383,10 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 },
                                 onTogglePin = { viewModel.togglePinConversation(it) },
                                 onDeleteConversation = { viewModel.deleteConversation(it) },
-                                onNavigate = { currentDestination = it },
+                                onNavigate = { dest ->
+                                    if (dest == AppDestination.COMPARE) compareReturnDestination = AppDestination.CHAT
+                                    currentDestination = dest
+                                },
                             )
                         }
                     }
@@ -328,16 +395,25 @@ fun HbaRootApp(viewModel: MainViewModel) {
                     }
                 }
             } else {
-                // Phone Layout: RTL/LTR aware ModalNavigationDrawer
+                // Phone Layout: RTL/LTR aware ModalNavigationDrawer dedicated to Projects & taller Chat List
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     drawerContent = {
-                        ModalDrawerSheet(modifier = Modifier.width(310.dp)) {
+                        ModalDrawerSheet(modifier = Modifier.width(316.dp)) {
                             ConversationSidebarContent(
+                                projects = projects,
+                                activeProjectId = activeProjectId,
                                 conversations = conversations,
                                 activeConversationId = activeConversationId,
                                 currentDestination = currentDestination,
                                 includeNavLinks = true,
+                                onSelectProject = { viewModel.selectProjectFilter(it) },
+                                onCreateProject = { name, desc -> viewModel.createProject(name, desc) },
+                                onRenameProject = { proj, name, desc -> viewModel.renameProject(proj, name, desc) },
+                                onDeleteProject = { viewModel.deleteProject(it) },
+                                onMoveConversationToProject = { convId, projId ->
+                                    viewModel.moveConversationToProject(convId, projId)
+                                },
                                 onNewChat = {
                                     viewModel.startNewConversation()
                                     currentDestination = AppDestination.CHAT
@@ -351,6 +427,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onTogglePin = { viewModel.togglePinConversation(it) },
                                 onDeleteConversation = { viewModel.deleteConversation(it) },
                                 onNavigate = { dest ->
+                                    if (dest == AppDestination.COMPARE) compareReturnDestination = AppDestination.CHAT
                                     currentDestination = dest
                                     scope.launch { drawerState.close() }
                                 },
@@ -367,10 +444,17 @@ fun HbaRootApp(viewModel: MainViewModel) {
 
 @Composable
 private fun ConversationSidebarContent(
+    projects: List<Project>,
+    activeProjectId: String?,
     conversations: List<Conversation>,
     activeConversationId: String?,
     currentDestination: AppDestination,
     includeNavLinks: Boolean,
+    onSelectProject: (String?) -> Unit,
+    onCreateProject: (String, String) -> Unit,
+    onRenameProject: (Project, String, String) -> Unit,
+    onDeleteProject: (String) -> Unit,
+    onMoveConversationToProject: (String, String?) -> Unit,
     onNewChat: () -> Unit,
     onSelectConversation: (String) -> Unit,
     onTogglePin: (Conversation) -> Unit,
@@ -379,10 +463,20 @@ private fun ConversationSidebarContent(
 ) {
     val strings = LocalAppStrings.current
     var searchQuery by remember { mutableStateOf("") }
+    var showCreateProjectDialog by remember { mutableStateOf(false) }
+    var editingProject by remember { mutableStateOf<Project?>(null) }
+    var deletingProject by remember { mutableStateOf<Project?>(null) }
+    var moveTargetConv by remember { mutableStateOf<Conversation?>(null) }
 
-    val filtered = remember(conversations, searchQuery) {
-        if (searchQuery.isBlank()) conversations
-        else conversations.filter { it.title.contains(searchQuery, ignoreCase = true) }
+    val projectById = remember(projects) { projects.associateBy { it.id } }
+    val activeProject = activeProjectId?.let { projectById[it] }
+
+    val filtered = remember(conversations, activeProjectId, searchQuery) {
+        conversations.filter { conv ->
+            val matchesProj = activeProjectId == null || conv.projectId == activeProjectId
+            val matchesQuery = searchQuery.isBlank() || conv.title.contains(searchQuery, ignoreCase = true)
+            matchesProj && matchesQuery
+        }
     }
     val pinned = filtered.filter { it.isPinned }
     val unpinned = filtered.filterNot { it.isPinned }
@@ -390,48 +484,197 @@ private fun ConversationSidebarContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Text(
-            text = strings.appName,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            text = strings.brandSubtitle,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-
-        Button(
-            onClick = onNewChat,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().testTag("new_chat_button"),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Outlined.Add, contentDescription = null)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(strings.newChat)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.appName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = strings.brandSubtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Top Actions: New Chat + New Project button on a single compact row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = onNewChat,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = 44.dp)
+                    .testTag("new_chat_button"),
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(strings.newChat, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+
+            FilledTonalIconButton(
+                onClick = { showCreateProjectDialog = true },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("new_project_button"),
+            ) {
+                Icon(
+                    Icons.Outlined.CreateNewFolder,
+                    contentDescription = strings.newProject,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        // Projects Horizontal Filter Strip
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("drawer_projects_row"),
+        ) {
+            item {
+                FilterChip(
+                    selected = activeProjectId == null,
+                    onClick = { onSelectProject(null) },
+                    label = { Text("${strings.allChats} (${conversations.size})", maxLines = 1) },
+                    modifier = Modifier.testTag("project_chip_all"),
+                )
+            }
+            items(projects, key = { it.id }) { proj ->
+                val count = conversations.count { it.projectId == proj.id }
+                FilterChip(
+                    selected = activeProjectId == proj.id,
+                    onClick = {
+                        onSelectProject(if (activeProjectId == proj.id) null else proj.id)
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("${proj.name} ($count)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("project_chip_${proj.id}"),
+                )
+            }
+            if (projects.isEmpty()) {
+                item {
+                    AssistChip(
+                        onClick = { showCreateProjectDialog = true },
+                        leadingIcon = {
+                            Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = { Text(strings.newProject, maxLines = 1) },
+                    )
+                }
+            }
+        }
+
+        // Active Project Quick Actions (Rename / Delete)
+        if (activeProject != null) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.FolderOpen,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = activeProject.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (activeProject.description.isNotBlank()) {
+                            Text(
+                                text = activeProject.description,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = { editingProject = activeProject },
+                        modifier = Modifier.size(36.dp).testTag("project_edit_button"),
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = strings.editProject, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(
+                        onClick = { deletingProject = activeProject },
+                        modifier = Modifier.size(36.dp).testTag("project_delete_button"),
+                    ) {
+                        Icon(
+                            Icons.Outlined.DeleteOutline,
+                            contentDescription = strings.deleteProject,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
         OutlinedTextField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = { Text(strings.searchConversations, maxLines = 1) },
+            placeholder = { Text(strings.searchConversations, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+            trailingIcon = if (searchQuery.isNotEmpty()) {
+                {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Outlined.Close, contentDescription = strings.close, modifier = Modifier.size(16.dp))
+                    }
+                }
+            } else null,
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("drawer_search_conversations"),
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
+        // Tall Conversation List occupying almost the entire drawer height
         LazyColumn(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .testTag("drawer_conversations_list"),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             contentPadding = PaddingValues(vertical = 4.dp),
         ) {
@@ -445,11 +688,14 @@ private fun ConversationSidebarContent(
                     )
                 }
                 items(pinned, key = { "pin_${it.id}" }) { conv ->
+                    val projName = if (activeProjectId == null) conv.projectId?.let { projectById[it]?.name } else null
                     ConversationDrawerRow(
                         conv = conv,
+                        projectName = projName,
                         selected = conv.id == activeConversationId && currentDestination == AppDestination.CHAT,
                         onClick = { onSelectConversation(conv.id) },
                         onTogglePin = { onTogglePin(conv) },
+                        onMoveToProject = { moveTargetConv = conv },
                         onDelete = { onDeleteConversation(conv.id) },
                     )
                 }
@@ -465,11 +711,14 @@ private fun ConversationSidebarContent(
                     )
                 }
                 items(unpinned, key = { it.id }) { conv ->
+                    val projName = if (activeProjectId == null) conv.projectId?.let { projectById[it]?.name } else null
                     ConversationDrawerRow(
                         conv = conv,
+                        projectName = projName,
                         selected = conv.id == activeConversationId && currentDestination == AppDestination.CHAT,
                         onClick = { onSelectConversation(conv.id) },
                         onTogglePin = { onTogglePin(conv) },
+                        onMoveToProject = { moveTargetConv = conv },
                         onDelete = { onDeleteConversation(conv.id) },
                     )
                 }
@@ -487,29 +736,232 @@ private fun ConversationSidebarContent(
             }
         }
 
+        // Compact 1-Row Footer (Providers, Models, Agent, Usage are all inside Settings)
         if (includeNavLinks) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-            destinationItems(strings).forEach { (dest, label, icon) ->
-                NavigationDrawerItem(
-                    selected = currentDestination == dest,
-                    onClick = { onNavigate(dest) },
-                    icon = { Icon(icon, contentDescription = label) },
-                    label = { Text(label) },
-                    modifier = Modifier.height(44.dp).testTag("nav_${dest.name.lowercase()}"),
-                )
+            HorizontalDivider(modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
+            val isSettingsSection = currentDestination in setOf(
+                AppDestination.SETTINGS,
+                AppDestination.PROVIDERS,
+                AppDestination.MODELS,
+                AppDestination.AGENT,
+                AppDestination.USAGE,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                primaryNavItems(strings).forEach { (dest, label, icon) ->
+                    val selected = if (dest == AppDestination.SETTINGS) isSettingsSection else currentDestination == dest
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onNavigate(dest) }
+                            .testTag("nav_${dest.name.lowercase()}"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                icon,
+                                contentDescription = label,
+                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
+
+    // Create Project Dialog
+    if (showCreateProjectDialog) {
+        ProjectEditorDialog(
+            title = strings.newProject,
+            initialName = "",
+            initialDescription = "",
+            onDismiss = { showCreateProjectDialog = false },
+            onSave = { name, desc ->
+                onCreateProject(name, desc)
+                showCreateProjectDialog = false
+            },
+        )
+    }
+
+    // Edit Project Dialog
+    editingProject?.let { proj ->
+        ProjectEditorDialog(
+            title = strings.editProject,
+            initialName = proj.name,
+            initialDescription = proj.description,
+            onDismiss = { editingProject = null },
+            onSave = { name, desc ->
+                onRenameProject(proj, name, desc)
+                editingProject = null
+            },
+        )
+    }
+
+    // Delete Project Confirmation Dialog
+    deletingProject?.let { proj ->
+        AlertDialog(
+            onDismissRequest = { deletingProject = null },
+            title = { Text(strings.deleteProject) },
+            text = { Text("${proj.name}\n\n${strings.confirm}?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteProject(proj.id)
+                        deletingProject = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingProject = null }) { Text(strings.cancel) }
+            },
+        )
+    }
+
+    // Move Conversation to Project Dialog
+    moveTargetConv?.let { conv ->
+        AlertDialog(
+            onDismissRequest = { moveTargetConv = null },
+            title = { Text(strings.moveToProject) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val isUnassigned = conv.projectId == null
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (isUnassigned) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            )
+                            .clickable {
+                                onMoveConversationToProject(conv.id, null)
+                                moveTargetConv = null
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(strings.noProject, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        if (isUnassigned) {
+                            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    projects.forEach { proj ->
+                        val isCurrent = conv.projectId == proj.id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                )
+                                .clickable {
+                                    onMoveConversationToProject(conv.id, proj.id)
+                                    moveTargetConv = null
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(proj.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            if (isCurrent) {
+                                Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { moveTargetConv = null }) { Text(strings.close) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ProjectEditorDialog(
+    title: String,
+    initialName: String,
+    initialDescription: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit,
+) {
+    val strings = LocalAppStrings.current
+    var name by remember(initialName) { mutableStateOf(initialName) }
+    var description by remember(initialDescription) { mutableStateOf(initialDescription) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(strings.projectName) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("project_name_input"),
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text(strings.projectDescription) },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth().testTag("project_desc_input"),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, description) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier.testTag("save_project_button"),
+            ) {
+                Text(strings.save)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(strings.cancel) }
+        },
+    )
 }
 
 @Composable
 private fun ConversationDrawerRow(
     conv: Conversation,
+    projectName: String?,
     selected: Boolean,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
+    onMoveToProject: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val strings = LocalAppStrings.current
+    var showMenu by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -520,42 +972,91 @@ private fun ConversationDrawerRow(
                 else MaterialTheme.colorScheme.surface
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
             .testTag("conversation_row_${conv.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = conv.title,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onTogglePin, modifier = Modifier.size(36.dp)) {
+        if (conv.isPinned) {
             Icon(
                 Icons.Outlined.PushPin,
-                contentDescription = if (conv.isPinned) LocalAppStrings.current.unpin else LocalAppStrings.current.pin,
-                tint = if (conv.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
+                contentDescription = strings.pinned,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(14.dp),
             )
+            Spacer(modifier = Modifier.width(6.dp))
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-            Icon(
-                Icons.Outlined.DeleteOutline,
-                contentDescription = LocalAppStrings.current.delete,
-                tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = conv.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
+            if (projectName != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.Folder,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Text(
+                        text = projectName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Box {
+            IconButton(
+                onClick = { showMenu = true },
+                modifier = Modifier.size(44.dp).testTag("conversation_more_${conv.id}"),
+            ) {
+                Icon(
+                    Icons.Outlined.MoreVert,
+                    contentDescription = strings.edit,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(
+                    text = { Text(if (conv.isPinned) strings.unpin else strings.pin) },
+                    leadingIcon = { Icon(Icons.Outlined.PushPin, null) },
+                    onClick = {
+                        showMenu = false
+                        onTogglePin()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(strings.moveToProject) },
+                    leadingIcon = { Icon(Icons.Outlined.FolderOpen, null) },
+                    onClick = {
+                        showMenu = false
+                        onMoveToProject()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(strings.delete, color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        showMenu = false
+                        onDelete()
+                    },
+                )
+            }
         }
     }
 }
 
-private fun destinationItems(strings: com.example.localization.AppStrings) = listOf(
+private fun primaryNavItems(strings: AppStrings): List<Triple<AppDestination, String, ImageVector>> = listOf(
     Triple(AppDestination.CHAT, strings.navChat, Icons.AutoMirrored.Outlined.Chat),
-    Triple(AppDestination.PROVIDERS, strings.navProviders, Icons.Outlined.Hub),
-    Triple(AppDestination.MODELS, strings.navModels, Icons.Outlined.ModelTraining),
     Triple(AppDestination.COMPARE, strings.navCompare, Icons.Outlined.CompareArrows),
-    Triple(AppDestination.AGENT, strings.navAgent, Icons.Outlined.Build),
-    Triple(AppDestination.USAGE, strings.navUsage, Icons.Outlined.BarChart),
     Triple(AppDestination.SETTINGS, strings.navSettings, Icons.Outlined.Settings),
 )

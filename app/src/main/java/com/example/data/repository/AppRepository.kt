@@ -17,6 +17,7 @@ import com.example.domain.model.AiModelInfo
 import com.example.domain.model.ChatMessage
 import com.example.domain.model.Conversation
 import com.example.domain.model.PricingSource
+import com.example.domain.model.Project
 import com.example.domain.model.ProviderConfig
 import com.example.domain.model.ProviderHealthStatus
 import com.example.domain.model.UsageRecord
@@ -37,6 +38,9 @@ class AppRepository(
     val toolRegistry: ToolRegistry = ToolRegistry(),
     val router: SmartProviderRouter = SmartProviderRouter(secureKeyStore),
 ) {
+    val projectsFlow: Flow<List<Project>> =
+        dao.observeProjects().map { list -> list.map { it.toDomain() } }
+
     val conversationsFlow: Flow<List<Conversation>> =
         dao.observeConversations().map { list -> list.map { it.toDomain() } }
 
@@ -90,16 +94,43 @@ class AppRepository(
         toolRegistry.setCustomTools(customTools)
     }
 
+    suspend fun createProject(name: String, description: String = ""): Project {
+        val now = System.currentTimeMillis()
+        val project = Project(
+            id = UUID.randomUUID().toString(),
+            name = name.trim(),
+            description = description.trim(),
+            createdAtMs = now,
+            updatedAtMs = now,
+        )
+        dao.upsertProjectSafe(project.toEntity())
+        return project
+    }
+
+    suspend fun updateProject(project: Project) {
+        dao.upsertProjectSafe(project.copy(updatedAtMs = System.currentTimeMillis()).toEntity())
+    }
+
+    suspend fun deleteProject(projectId: String) {
+        dao.deleteProjectSafe(projectId)
+    }
+
+    suspend fun assignConversationToProject(conversationId: String, projectId: String?) {
+        dao.assignConversationToProject(conversationId, projectId, System.currentTimeMillis())
+    }
+
     suspend fun createConversation(
         title: String,
         providerId: String?,
         modelId: String?,
         agentEnabled: Boolean,
+        projectId: String? = null,
     ): Conversation {
         val now = System.currentTimeMillis()
         val conv = Conversation(
             id = UUID.randomUUID().toString(),
             title = title,
+            projectId = projectId,
             providerId = providerId,
             modelId = modelId,
             agentEnabled = agentEnabled,

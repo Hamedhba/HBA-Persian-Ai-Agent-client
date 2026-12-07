@@ -21,15 +21,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.ModelTraining
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Upload
@@ -64,12 +70,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.AppSettings
@@ -77,7 +85,6 @@ import com.example.domain.model.RoutingStrategy
 import com.example.localization.AppLanguage
 import com.example.localization.EnglishStrings
 import com.example.localization.LocalAppStrings
-import com.example.localization.PersianStrings
 import com.example.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -96,6 +103,11 @@ fun SettingsScreen(
     onImportJson: suspend (String) -> Result<Int>,
     onDeleteAllConversations: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onOpenProviders: () -> Unit = {},
+    onOpenModels: () -> Unit = {},
+    onOpenAgent: () -> Unit = {},
+    onOpenUsage: () -> Unit = {},
+    onOpenCompare: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -160,6 +172,52 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // AI Workspace Hub (Providers, Models, Agent, Usage, Compare moved inside Settings)
+            item {
+                SettingsCard(
+                    title = strings.managementHubTitle,
+                    icon = { Icon(Icons.Outlined.Hub, null, tint = MaterialTheme.colorScheme.primary) },
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsNavRow(
+                            icon = Icons.Outlined.Hub,
+                            title = strings.navProviders,
+                            subtitle = strings.providersSubtitle,
+                            tag = "settings_nav_providers",
+                            onClick = onOpenProviders,
+                        )
+                        SettingsNavRow(
+                            icon = Icons.Outlined.ModelTraining,
+                            title = strings.navModels,
+                            subtitle = strings.modelsSubtitle,
+                            tag = "settings_nav_models",
+                            onClick = onOpenModels,
+                        )
+                        SettingsNavRow(
+                            icon = Icons.Outlined.Build,
+                            title = strings.navAgent,
+                            subtitle = strings.agentSubtitle,
+                            tag = "settings_nav_agent",
+                            onClick = onOpenAgent,
+                        )
+                        SettingsNavRow(
+                            icon = Icons.Outlined.BarChart,
+                            title = strings.navUsage,
+                            subtitle = strings.usageSubtitle,
+                            tag = "settings_nav_usage",
+                            onClick = onOpenUsage,
+                        )
+                        SettingsNavRow(
+                            icon = Icons.Outlined.CompareArrows,
+                            title = strings.navCompare,
+                            subtitle = strings.compareSubtitleShort,
+                            tag = "settings_nav_compare",
+                            onClick = onOpenCompare,
+                        )
+                    }
+                }
+            }
+
             // Language Card (Instant switch without restart)
             item {
                 SettingsCard(title = strings.languageLabel, icon = { Icon(Icons.Outlined.Language, null, tint = MaterialTheme.colorScheme.primary) }) {
@@ -311,85 +369,47 @@ fun SettingsScreen(
                 }
             }
 
-            // About (Bilingual EN + FA with Developer Credit & Email)
+            // About (English only with Hamed Bazargani credit & email)
             item {
-                SettingsCard(
-                    title = "${EnglishStrings.aboutTitle} · ${PersianStrings.aboutTitle}",
-                    icon = { Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.primary) },
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().testTag("about_section_card"),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    SettingsCard(
+                        title = EnglishStrings.aboutTitle,
+                        icon = { Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.primary) },
                     ) {
-                        Text(
-                            text = strings.versionLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().testTag("about_section_card"),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = EnglishStrings.versionLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
 
-                        // Persian Credit & Description (always displayed RTL)
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Outlined.Person,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "برنامه‌نویسی و توسعه توسط حامد بازرگانی (Hamed Bazargani)",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Outlined.Person,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = PersianStrings.architectureNote,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    text = "Programmed & Developed by Hamed Bazargani",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
                                 )
                             }
-                        }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text(
+                                text = EnglishStrings.architectureNote,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
 
-                        // English Credit & Description (always displayed LTR)
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        Icons.Outlined.Person,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Programmed & Developed by Hamed Bazargani",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                                Text(
-                                    text = EnglishStrings.architectureNote,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-                        // Developer Email (LTR, tappable mailto + copy)
-                        val developerEmail = "Hamed.bazargani@gmail.com"
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            val developerEmail = "Hamed.bazargani@gmail.com"
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
@@ -495,6 +515,45 @@ private fun SettingsCard(
             }
             Spacer(modifier = Modifier.height(10.dp))
             content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 52.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .testTag(tag),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = title, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

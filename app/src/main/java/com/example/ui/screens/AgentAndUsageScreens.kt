@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -73,6 +74,7 @@ fun AgentScreen(
     onUpdateAgentSettings: (AgentSettings) -> Unit,
     onAddCustomTool: (String, String, String) -> Unit,
     onDeleteCustomTool: (String) -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     var systemPrompt by remember(agentSettings.systemPrompt) { mutableStateOf(agentSettings.systemPrompt) }
@@ -86,7 +88,11 @@ fun AgentScreen(
             TopAppBar(
                 title = { Text(strings.agentTitle) },
                 navigationIcon = {
-                    if (showDrawerButton) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = strings.close)
+                        }
+                    } else if (showDrawerButton) {
                         IconButton(onClick = onOpenDrawer) {
                             Icon(Icons.Outlined.Menu, contentDescription = strings.conversations)
                         }
@@ -282,6 +288,7 @@ fun UsageScreen(
     records: List<UsageRecord>,
     showDrawerButton: Boolean,
     onOpenDrawer: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
 
@@ -331,7 +338,11 @@ fun UsageScreen(
             TopAppBar(
                 title = { Text(strings.usageTitle) },
                 navigationIcon = {
-                    if (showDrawerButton) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = strings.close)
+                        }
+                    } else if (showDrawerButton) {
                         IconButton(onClick = onOpenDrawer) {
                             Icon(Icons.Outlined.Menu, contentDescription = strings.conversations)
                         }

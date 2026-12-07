@@ -42,6 +42,7 @@ import com.example.providers.interfaces.ChatRequest
 import com.example.providers.interfaces.TestConnectionResult
 import com.example.ui.components.BidiMarkdownView
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.CompareScreen
 import com.example.ui.screens.ProvidersScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.HbaPersianAiTheme
@@ -314,11 +315,12 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `settings about card renders bilingual Persian and English developer credit and email`() {
+    fun `settings hub exposes workspace sections and about card is English only`() {
+        var openedProviders = false
         composeRule.setContent {
-            HbaPersianAiTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
+            HbaPersianAiTheme(darkTheme = false, language = AppLanguage.PERSIAN) {
                 SettingsScreen(
-                    settings = AppSettings(),
+                    settings = AppSettings(language = AppLanguage.PERSIAN),
                     showDrawerButton = false,
                     onOpenDrawer = {},
                     onSetLanguage = {},
@@ -329,13 +331,88 @@ class ExampleRobolectricTest {
                     onImportJson = { Result.success(0) },
                     onDeleteAllConversations = {},
                     onShowMessage = {},
+                    onOpenProviders = { openedProviders = true },
                 )
             }
         }
-        composeRule.onNodeWithTag("settings_lazy_column").performScrollToIndex(5)
-        composeRule.onNodeWithText("حامد بازرگانی", substring = true).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_nav_providers").assertIsDisplayed().performClick()
+        assertTrue(openedProviders)
+        composeRule.onNodeWithTag("settings_nav_models").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_nav_agent").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_nav_usage").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("settings_lazy_column").performScrollToIndex(6)
         composeRule.onNodeWithText("Programmed & Developed by Hamed Bazargani", substring = true).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("about_developer_email").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Hamed.bazargani@gmail.com").assertIsDisplayed()
+        composeRule.onNodeWithText("حامد بازرگانی", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `projects organize chats and unassign safely on deletion`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = HbaDatabase.createInMemory(context)
+        val repo = AppRepository(
+            dao = db.appDao(),
+            secureKeyStore = InMemorySecureKeyStore(),
+            settingsRepository = SettingsRepository(context),
+        )
+        repo.initializeDefaultsIfNeeded()
+
+        val project = repo.createProject("DevOps", "Linux & Nginx")
+        val conv = repo.createConversation("Ubuntu Server", "openai", "gpt-4o-mini", false, projectId = project.id)
+        repo.upsertMessage(ChatMessage("m1", conv.id, MessageRole.USER, "Install Nginx", timestampMs = 1L))
+
+        val loadedWithProj = db.appDao().getAllConversationsOnce().first { it.id == conv.id }.toDomain()
+        assertEquals(project.id, loadedWithProj.projectId)
+
+        repo.deleteProject(project.id)
+        val afterDelete = db.appDao().getAllConversationsOnce().first { it.id == conv.id }.toDomain()
+        assertEquals(null, afterDelete.projectId)
+        assertEquals(1, repo.getMessagesOnce(conv.id).size)
+        db.close()
+    }
+
+    @Test
+    fun `compare screen shows all models beyond 6 and supports search up to 4 selections`() {
+        val provider = ProviderConfig(
+            id = "openrouter",
+            name = "OpenRouter",
+            baseUrl = "https://openrouter.ai/api/v1",
+            protocol = ApiProtocol.OPENAI_COMPATIBLE,
+            defaultModel = "vendor/model-1",
+            isDefault = true,
+        )
+        val models = (1..20).map { idx ->
+            AiModelInfo(
+                id = "vendor/model-$idx",
+                displayName = "Vendor Model $idx",
+                providerId = "openrouter",
+                providerName = "OpenRouter",
+            )
+        }
+
+        composeRule.setContent {
+            HbaPersianAiTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
+                CompareScreen(
+                    providers = listOf(provider),
+                    models = models,
+                    panels = emptyList(),
+                    isComparing = false,
+                    markdownEnabled = true,
+                    showDrawerButton = false,
+                    onOpenDrawer = {},
+                    onRunComparison = { _, _ -> },
+                    onAdoptResponse = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("compare_model_search_input").performTextInput("model-18")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("compare_model_option_openrouter_vendor/model-18")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithText("Selected: 1/4", substring = true).assertIsDisplayed()
     }
 }

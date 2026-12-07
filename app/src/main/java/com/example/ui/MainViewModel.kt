@@ -18,6 +18,7 @@ import com.example.domain.model.Conversation
 import com.example.domain.model.MessageAttachment
 import com.example.domain.model.MessageRole
 import com.example.domain.model.PricingSource
+import com.example.domain.model.Project
 import com.example.domain.model.ProviderConfig
 import com.example.domain.model.ProviderHealthStatus
 import com.example.domain.model.RoutingStrategy
@@ -72,8 +73,14 @@ class MainViewModel(
     val settings: StateFlow<AppSettings> = repository.settingsRepository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
+    val projects: StateFlow<List<Project>> = repository.projectsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val conversations: StateFlow<List<Conversation>> = repository.conversationsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _activeProjectId = MutableStateFlow<String?>(null)
+    val activeProjectId: StateFlow<String?> = _activeProjectId.asStateFlow()
 
     val providers: StateFlow<List<ProviderConfig>> = repository.providersFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -197,12 +204,49 @@ class MainViewModel(
         viewModelScope.launch { repository.settingsRepository.updateAgentSettings(agentSettings) }
     }
 
+    // --- Projects ---
+    fun selectProjectFilter(projectId: String?) {
+        _activeProjectId.value = projectId
+    }
+
+    fun createProject(name: String, description: String = "") {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val created = repository.createProject(clean, description)
+            _activeProjectId.value = created.id
+        }
+    }
+
+    fun renameProject(project: Project, newName: String, newDescription: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            repository.updateProject(project.copy(name = clean, description = newDescription.trim()))
+        }
+    }
+
+    fun deleteProject(projectId: String) {
+        viewModelScope.launch {
+            if (_activeProjectId.value == projectId) {
+                _activeProjectId.value = null
+            }
+            repository.deleteProject(projectId)
+        }
+    }
+
+    fun moveConversationToProject(conversationId: String, projectId: String?) {
+        viewModelScope.launch {
+            repository.assignConversationToProject(conversationId, projectId)
+        }
+    }
+
     // --- Conversations ---
     fun selectConversation(conversationId: String?) {
         _activeConversationId.value = conversationId
     }
 
-    fun startNewConversation(agentEnabled: Boolean = false) {
+    fun startNewConversation(agentEnabled: Boolean = false, projectId: String? = _activeProjectId.value) {
         viewModelScope.launch {
             val s = settings.value
             val conv = repository.createConversation(
@@ -210,6 +254,7 @@ class MainViewModel(
                 providerId = s.defaultProviderId,
                 modelId = s.defaultModelId,
                 agentEnabled = agentEnabled,
+                projectId = projectId,
             )
             _activeConversationId.value = conv.id
         }
@@ -286,6 +331,7 @@ class MainViewModel(
                 providerId = s.defaultProviderId,
                 modelId = s.defaultModelId,
                 agentEnabled = forceAgentMode ?: false,
+                projectId = _activeProjectId.value,
             ).also { _activeConversationId.value = it.id }
 
             val existingMsgs = repository.getMessagesOnce(conv.id)

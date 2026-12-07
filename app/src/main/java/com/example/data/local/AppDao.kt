@@ -10,6 +10,39 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AppDao {
+    // Projects
+    @Query("SELECT * FROM projects ORDER BY updatedAtMs DESC, name ASC")
+    fun observeProjects(): Flow<List<ProjectEntity>>
+
+    @Query("SELECT * FROM projects ORDER BY updatedAtMs DESC, name ASC")
+    suspend fun getProjectsOnce(): List<ProjectEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertProjectIgnore(project: ProjectEntity): Long
+
+    @Update
+    suspend fun updateProjectEntity(project: ProjectEntity)
+
+    @Transaction
+    suspend fun upsertProjectSafe(project: ProjectEntity) {
+        val inserted = insertProjectIgnore(project)
+        if (inserted == -1L) {
+            updateProjectEntity(project)
+        }
+    }
+
+    @Query("UPDATE conversations SET projectId = NULL WHERE projectId = :projectId")
+    suspend fun unlinkConversationsFromProject(projectId: String)
+
+    @Query("DELETE FROM projects WHERE id = :projectId")
+    suspend fun deleteProjectById(projectId: String)
+
+    @Transaction
+    suspend fun deleteProjectSafe(projectId: String) {
+        unlinkConversationsFromProject(projectId)
+        deleteProjectById(projectId)
+    }
+
     // Conversations
     // IMPORTANT: Never use OnConflictStrategy.REPLACE on conversations because SQLite REPLACE
     // deletes the existing row and triggers ForeignKey.CASCADE, wiping all messages!
@@ -38,6 +71,9 @@ interface AppDao {
 
     @Query("UPDATE conversations SET updatedAtMs = :updatedAtMs WHERE id = :id")
     suspend fun touchConversationUpdatedAt(id: String, updatedAtMs: Long)
+
+    @Query("UPDATE conversations SET projectId = :projectId, updatedAtMs = :updatedAtMs WHERE id = :conversationId")
+    suspend fun assignConversationToProject(conversationId: String, projectId: String?, updatedAtMs: Long)
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteConversation(id: String)

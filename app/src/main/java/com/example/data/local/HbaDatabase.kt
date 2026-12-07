@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
+        ProjectEntity::class,
         ConversationEntity::class,
         MessageEntity::class,
         ProviderEntity::class,
@@ -17,17 +18,20 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AgentLogEntity::class,
         CustomToolEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class HbaDatabase : RoomDatabase() {
     abstract fun appDao(): AppDao
 
     companion object {
-        // Explicit migration placeholder for future schema upgrades without losing conversations
+        // Explicit migration preserving existing user chat history
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // Additive migrations preserve user chat history
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `projects` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `description` TEXT NOT NULL, `createdAtMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL("ALTER TABLE `conversations` ADD COLUMN `projectId` TEXT")
             }
         }
 

@@ -15,6 +15,7 @@ import com.example.domain.model.MessageRole
 import com.example.domain.model.ModelCapabilities
 import com.example.domain.model.ModelPricing
 import com.example.domain.model.PricingSource
+import com.example.domain.model.Project
 import com.example.domain.model.ProviderConfig
 import com.example.domain.model.ProviderHealthStatus
 import com.example.domain.model.ToolExecutionRecord
@@ -24,10 +25,20 @@ import com.example.domain.model.UsageRecord
 import org.json.JSONArray
 import org.json.JSONObject
 
+@Entity(tableName = "projects")
+data class ProjectEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val description: String,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
+)
+
 @Entity(tableName = "conversations")
 data class ConversationEntity(
     @PrimaryKey val id: String,
     val title: String,
+    val projectId: String? = null,
     val isPinned: Boolean,
     val providerId: String?,
     val modelId: String?,
@@ -138,9 +149,26 @@ data class CustomToolEntity(
 )
 
 object EntityMappers {
+    fun ProjectEntity.toDomain() = Project(
+        id = id,
+        name = name,
+        description = description,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+    )
+
+    fun Project.toEntity() = ProjectEntity(
+        id = id,
+        name = name,
+        description = description,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+    )
+
     fun ConversationEntity.toDomain() = Conversation(
         id = id,
         title = title,
+        projectId = projectId,
         isPinned = isPinned,
         providerId = providerId,
         modelId = modelId,
@@ -152,6 +180,7 @@ object EntityMappers {
     fun Conversation.toEntity() = ConversationEntity(
         id = id,
         title = title,
+        projectId = projectId,
         isPinned = isPinned,
         providerId = providerId,
         modelId = modelId,

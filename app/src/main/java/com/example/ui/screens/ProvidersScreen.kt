@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -115,6 +116,7 @@ fun ProvidersScreen(
     onToggleEnabled: (ProviderConfig) -> Unit,
     onTestConnection: (ProviderConfig) -> Unit,
     onFetchModels: (ProviderConfig) -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     var editingProvider by remember { mutableStateOf<ProviderConfig?>(null) }
@@ -126,7 +128,11 @@ fun ProvidersScreen(
             TopAppBar(
                 title = { Text(strings.providersTitle) },
                 navigationIcon = {
-                    if (showDrawerButton) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = strings.close)
+                        }
+                    } else if (showDrawerButton) {
                         IconButton(onClick = onOpenDrawer) {
                             Icon(Icons.Outlined.Menu, contentDescription = strings.conversations)
                         }

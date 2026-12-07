@@ -151,9 +151,18 @@ data class ChatMessage(
     val timestampMs: Long = System.currentTimeMillis(),
 )
 
+data class Project(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+)
+
 data class Conversation(
     val id: String,
     val title: String,
+    val projectId: String? = null,
     val isPinned: Boolean = false,
     val providerId: String? = null,
     val modelId: String? = null,

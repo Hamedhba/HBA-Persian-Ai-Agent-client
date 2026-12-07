@@ -1,14 +1,20 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,11 +26,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.ModelTraining
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Visibility
@@ -41,6 +52,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,22 +70,25 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.core.security.UrlValidator
+import com.example.domain.model.AiModelInfo
 import com.example.domain.model.ApiProtocol
 import com.example.domain.model.ProviderConfig
-import com.example.domain.model.ProviderHealthStatus
 import com.example.localization.LocalAppStrings
 import com.example.providers.interfaces.TestConnectionResult
 import com.example.ui.theme.EmeraldHealthy
@@ -85,6 +100,7 @@ import java.util.UUID
 @Composable
 fun ProvidersScreen(
     providers: List<ProviderConfig>,
+    models: List<AiModelInfo>,
     configuredKeyIds: Set<String>,
     testingProviderId: String?,
     lastTestResult: Pair<String, TestConnectionResult>?,
@@ -95,6 +111,7 @@ fun ProvidersScreen(
     onDeleteProvider: (String) -> Unit,
     onDeleteProviderKey: (String) -> Unit,
     onSetDefaultProvider: (ProviderConfig) -> Unit,
+    onSelectProviderDefaultModel: (ProviderConfig, String) -> Unit,
     onToggleEnabled: (ProviderConfig) -> Unit,
     onTestConnection: (ProviderConfig) -> Unit,
     onFetchModels: (ProviderConfig) -> Unit,
@@ -102,6 +119,7 @@ fun ProvidersScreen(
     val strings = LocalAppStrings.current
     var editingProvider by remember { mutableStateOf<ProviderConfig?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
+    val expandedModelProviders = remember { mutableStateMapOf<String, Boolean>() }
 
     Scaffold(
         topBar = {
@@ -142,7 +160,8 @@ fun ProvidersScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .testTag("providers_lazy_column"),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -171,9 +190,15 @@ fun ProvidersScreen(
                     maskedKey = if (hasKey) onGetMaskedKey(provider.id) else ""
                 }
                 val testBanner = if (lastTestResult?.first == provider.id) lastTestResult.second else null
+                val providerModels = remember(models, provider.id) {
+                    models.filter { it.providerId == provider.id }
+                }
+                val isModelsExpanded = expandedModelProviders[provider.id] == true
 
                 ProviderCard(
                     provider = provider,
+                    providerModels = providerModels,
+                    isModelsExpanded = isModelsExpanded,
                     hasKey = hasKey,
                     maskedKey = maskedKey,
                     isTesting = testingProviderId == provider.id,
@@ -185,7 +210,16 @@ fun ProvidersScreen(
                     onToggleEnabled = { onToggleEnabled(provider) },
                     onSetDefault = { onSetDefaultProvider(provider) },
                     onTest = { onTestConnection(provider) },
-                    onFetchModels = { onFetchModels(provider) },
+                    onFetchModels = {
+                        expandedModelProviders[provider.id] = true
+                        onFetchModels(provider)
+                    },
+                    onToggleModelsExpanded = {
+                        expandedModelProviders[provider.id] = !isModelsExpanded
+                    },
+                    onSelectDefaultModel = { modelId ->
+                        onSelectProviderDefaultModel(provider, modelId)
+                    },
                     onDelete = { onDeleteProvider(provider.id) },
                 )
             }
@@ -194,8 +228,12 @@ fun ProvidersScreen(
     }
 
     editingProvider?.let { target ->
+        val targetModels = remember(models, target.id) {
+            models.filter { it.providerId == target.id }
+        }
         ProviderEditorDialog(
             initial = target,
+            providerModels = targetModels,
             isNew = isCreatingNew,
             hasExistingKey = configuredKeyIds.contains(target.id),
             onDismiss = { editingProvider = null },
@@ -213,6 +251,8 @@ fun ProvidersScreen(
 @Composable
 private fun ProviderCard(
     provider: ProviderConfig,
+    providerModels: List<AiModelInfo>,
+    isModelsExpanded: Boolean,
     hasKey: Boolean,
     maskedKey: String,
     isTesting: Boolean,
@@ -222,9 +262,13 @@ private fun ProviderCard(
     onSetDefault: () -> Unit,
     onTest: () -> Unit,
     onFetchModels: () -> Unit,
+    onToggleModelsExpanded: () -> Unit,
+    onSelectDefaultModel: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
     val strings = LocalAppStrings.current
+    var modelSearch by remember(provider.id) { mutableStateOf("") }
+
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -289,12 +333,186 @@ private fun ProviderCard(
                         )
                     },
                 )
-                Text(
-                    text = provider.defaultModel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = strings.defaultModel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text(
+                            text = provider.defaultModel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            // Discovered Models Expander Chip
+            Spacer(modifier = Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onToggleModelsExpanded)
+                    .testTag("toggle_models_${provider.id}"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.ModelTraining,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "${strings.discoveredModels} (${providerModels.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = if (isModelsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = strings.discoveredModels,
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = isModelsExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (providerModels.isEmpty()) {
+                        Text(
+                            text = strings.noMatchingModels,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        if (providerModels.size > 5) {
+                            OutlinedTextField(
+                                value = modelSearch,
+                                onValueChange = { modelSearch = it },
+                                placeholder = { Text(strings.searchModels, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                                trailingIcon = if (modelSearch.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { modelSearch = "" }) {
+                                            Icon(Icons.Outlined.Close, contentDescription = strings.close, modifier = Modifier.size(16.dp))
+                                        }
+                                    }
+                                } else null,
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("provider_model_search_${provider.id}"),
+                            )
+                        }
+                        val filteredModels = remember(providerModels, modelSearch) {
+                            if (modelSearch.isBlank()) providerModels
+                            else providerModels.filter {
+                                it.id.contains(modelSearch, ignoreCase = true) ||
+                                    it.displayName.contains(modelSearch, ignoreCase = true)
+                            }
+                        }
+                        if (filteredModels.isEmpty()) {
+                            Text(
+                                text = strings.noMatchingModels,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 240.dp)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                filteredModels.forEach { model ->
+                                    val isDefault = model.id == provider.defaultModel
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isDefault) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                            )
+                                            .clickable { onSelectDefaultModel(model.id) }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                                            .testTag("provider_model_item_${provider.id}_${model.id}"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                                Text(
+                                                    text = model.id,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (isDefault) FontWeight.Bold else FontWeight.Normal,
+                                                )
+                                            }
+                                            if (model.displayName != model.id && model.displayName.isNotBlank()) {
+                                                Text(
+                                                    text = model.displayName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (isDefault) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.primary,
+                                            ) {
+                                                Text(
+                                                    text = strings.defaultBadge,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Icon(
+                                                Icons.Outlined.CheckCircle,
+                                                contentDescription = strings.defaultBadge,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        } else {
+                                            Icon(
+                                                Icons.Outlined.Star,
+                                                contentDescription = strings.setAsDefaultModel,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (testResult != null) {
@@ -337,6 +555,7 @@ private fun ProviderCard(
                     onClick = onFetchModels,
                     enabled = !isTesting,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("fetch_models_${provider.id}"),
                 ) {
                     Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -371,6 +590,7 @@ private fun ProviderCard(
 @Composable
 private fun ProviderEditorDialog(
     initial: ProviderConfig,
+    providerModels: List<AiModelInfo>,
     isNew: Boolean,
     hasExistingKey: Boolean,
     onDismiss: () -> Unit,
@@ -385,6 +605,7 @@ private fun ProviderEditorDialog(
     var apiKeyInput by remember { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
     var defaultModel by remember { mutableStateOf(initial.defaultModel) }
+    var dialogModelSearch by remember { mutableStateOf("") }
     var customHeaders by remember { mutableStateOf(initial.customHeadersRaw) }
     var timeoutStr by remember { mutableStateOf(initial.timeoutSeconds.toString()) }
     var maxTokensStr by remember { mutableStateOf(initial.maxOutputTokens.toString()) }
@@ -490,6 +711,66 @@ private fun ProviderEditorDialog(
                     )
                 }
 
+                if (providerModels.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(
+                        text = "${strings.discoveredModels} (${providerModels.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    if (providerModels.size > 5) {
+                        OutlinedTextField(
+                            value = dialogModelSearch,
+                            onValueChange = { dialogModelSearch = it },
+                            placeholder = { Text(strings.searchModels, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    val matching = remember(providerModels, dialogModelSearch) {
+                        if (dialogModelSearch.isBlank()) providerModels
+                        else providerModels.filter {
+                            it.id.contains(dialogModelSearch, ignoreCase = true) ||
+                                it.displayName.contains(dialogModelSearch, ignoreCase = true)
+                        }
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        matching.forEach { m ->
+                            val picked = m.id == defaultModel.trim()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (picked) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surface
+                                    )
+                                    .clickable { defaultModel = m.id }
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Text(m.id, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                }
+                                if (picked) {
+                                    Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = timeoutStr,
@@ -562,3 +843,4 @@ private fun ProviderEditorDialog(
         },
     )
 }
+

@@ -275,7 +275,12 @@ class MainViewModel(
 
         activeGenerationJob = viewModelScope.launch {
             val s = settings.value
-            val existingConv = conversations.value.firstOrNull { it.id == _activeConversationId.value }
+            val currentId = _activeConversationId.value
+            val existingConv = if (currentId != null) {
+                conversations.value.firstOrNull { it.id == currentId } ?: repository.getConversationOnce(currentId)
+            } else {
+                null
+            }
             val conv = existingConv ?: repository.createConversation(
                 title = deriveTitle(trimmed, attachments),
                 providerId = s.defaultProviderId,
@@ -283,15 +288,18 @@ class MainViewModel(
                 agentEnabled = forceAgentMode ?: false,
             ).also { _activeConversationId.value = it.id }
 
-            // Auto-title first message if default title
-            val existingMsgs = activeMessages.value
-            if (existingMsgs.isEmpty() && (conv.title == "New Chat" || conv.title == "گفتگوی جدید")) {
-                repository.updateConversation(conv.copy(title = deriveTitle(trimmed, attachments)))
+            val existingMsgs = repository.getMessagesOnce(conv.id)
+            val effectiveConv = if (existingMsgs.isEmpty() && (conv.title == "New Chat" || conv.title == "گفتگوی جدید")) {
+                val retitled = conv.copy(title = deriveTitle(trimmed, attachments))
+                repository.updateConversation(retitled)
+                retitled
+            } else {
+                conv
             }
 
             val userMsg = ChatMessage(
                 id = UUID.randomUUID().toString(),
-                conversationId = conv.id,
+                conversationId = effectiveConv.id,
                 role = MessageRole.USER,
                 content = trimmed,
                 attachments = attachments,
@@ -300,20 +308,22 @@ class MainViewModel(
             repository.upsertMessage(userMsg)
 
             val history = (existingMsgs + userMsg).takeLast(s.maxContextMessages)
-            executeAssistantTurn(conv, history)
+            executeAssistantTurn(effectiveConv, history)
         }
     }
 
     fun regenerateLastResponse() {
         if (_isGenerating.value) return
-        val conv = conversations.value.firstOrNull { it.id == _activeConversationId.value } ?: return
-        val msgs = activeMessages.value
-        val lastUserIdx = msgs.indexOfLast { it.role == MessageRole.USER }
-        if (lastUserIdx < 0) return
+        val currentId = _activeConversationId.value ?: return
 
-        val lastUser = msgs[lastUserIdx]
         activeGenerationJob = viewModelScope.launch {
-            // Remove everything after the last user message
+            val conv = conversations.value.firstOrNull { it.id == currentId }
+                ?: repository.getConversationOnce(currentId)
+                ?: return@launch
+            val msgs = repository.getMessagesOnce(conv.id)
+            val lastUserIdx = msgs.indexOfLast { it.role == MessageRole.USER }
+            if (lastUserIdx < 0) return@launch
+
             val afterUser = msgs.drop(lastUserIdx + 1)
             afterUser.firstOrNull()?.let { firstAfter ->
                 repository.deleteMessagesFrom(conv.id, firstAfter.timestampMs)
@@ -328,11 +338,12 @@ class MainViewModel(
         val clean = newContent.trim()
         if (clean.isEmpty()) return
         val conv = conversations.value.firstOrNull { it.id == message.conversationId } ?: return
-        val msgs = activeMessages.value
-        val idx = msgs.indexOfFirst { it.id == message.id }
-        if (idx < 0) return
 
         activeGenerationJob = viewModelScope.launch {
+            val msgs = repository.getMessagesOnce(conv.id)
+            val idx = msgs.indexOfFirst { it.id == message.id }
+            if (idx < 0) return@launch
+
             repository.deleteMessagesFrom(conv.id, message.timestampMs)
             val updatedUser = message.copy(content = clean, timestampMs = System.currentTimeMillis())
             repository.upsertMessage(updatedUser)
@@ -583,6 +594,18 @@ class MainViewModel(
 
     fun setDefaultProvider(provider: ProviderConfig) {
         viewModelScope.launch { repository.setDefaultProvider(provider) }
+    }
+
+    fun setProviderDefaultModel(provider: ProviderConfig, modelId: String) {
+        viewModelScope.launch {
+            repository.setProviderDefaultModel(provider, modelId)
+            val msg = if (settings.value.language == AppLanguage.PERSIAN) {
+                "مدل پیش‌فرض ${provider.name} روی $modelId ذخیره شد."
+            } else {
+                "${provider.name} default model saved: $modelId"
+            }
+            _statusBanner.value = msg
+        }
     }
 
     fun toggleProviderEnabled(provider: ProviderConfig) {

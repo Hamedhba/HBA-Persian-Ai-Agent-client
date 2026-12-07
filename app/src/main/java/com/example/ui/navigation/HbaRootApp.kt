@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -200,6 +201,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
                             )
                             AppDestination.PROVIDERS -> ProvidersScreen(
                                 providers = providers,
+                                models = models,
                                 configuredKeyIds = configuredKeyIds,
                                 testingProviderId = testingProviderId,
                                 lastTestResult = lastTestResult,
@@ -210,6 +212,9 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onDeleteProvider = { viewModel.deleteProvider(it) },
                                 onDeleteProviderKey = { viewModel.deleteProviderKey(it) },
                                 onSetDefaultProvider = { viewModel.setDefaultProvider(it) },
+                                onSelectProviderDefaultModel = { prov, modelId ->
+                                    viewModel.setProviderDefaultModel(prov, modelId)
+                                },
                                 onToggleEnabled = { viewModel.toggleProviderEnabled(it) },
                                 onTestConnection = { viewModel.testProviderConnection(it) },
                                 onFetchModels = { viewModel.refreshModels(it) },
@@ -508,13 +513,15 @@ private fun ConversationDrawerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                 else MaterialTheme.colorScheme.surface
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("conversation_row_${conv.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -524,20 +531,20 @@ private fun ConversationDrawerRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onTogglePin, modifier = Modifier.size(28.dp)) {
+        IconButton(onClick = onTogglePin, modifier = Modifier.size(36.dp)) {
             Icon(
                 Icons.Outlined.PushPin,
-                contentDescription = null,
+                contentDescription = if (conv.isPinned) LocalAppStrings.current.unpin else LocalAppStrings.current.pin,
                 tint = if (conv.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+        IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
             Icon(
                 Icons.Outlined.DeleteOutline,
-                contentDescription = null,
+                contentDescription = LocalAppStrings.current.delete,
                 tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
     }

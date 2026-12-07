@@ -106,12 +106,18 @@ class AppRepository(
             createdAtMs = now,
             updatedAtMs = now,
         )
-        dao.upsertConversation(conv.toEntity())
+        dao.upsertConversationSafe(conv.toEntity())
         return conv
     }
 
+    suspend fun getConversationOnce(conversationId: String): Conversation? =
+        dao.getConversation(conversationId)?.toDomain()
+
+    suspend fun getMessagesOnce(conversationId: String): List<ChatMessage> =
+        dao.getMessagesOnce(conversationId).map { it.toDomain() }
+
     suspend fun updateConversation(conv: Conversation) {
-        dao.upsertConversation(conv.copy(updatedAtMs = System.currentTimeMillis()).toEntity())
+        dao.upsertConversationSafe(conv.copy(updatedAtMs = System.currentTimeMillis()).toEntity())
     }
 
     suspend fun deleteConversation(id: String) {
@@ -128,9 +134,7 @@ class AppRepository(
 
     suspend fun upsertMessage(message: ChatMessage) {
         dao.upsertMessage(message.toEntity())
-        dao.getConversation(message.conversationId)?.let { conv ->
-            dao.upsertConversation(conv.copy(updatedAtMs = System.currentTimeMillis()))
-        }
+        dao.touchConversationUpdatedAt(message.conversationId, System.currentTimeMillis())
     }
 
     suspend fun deleteMessagesFrom(conversationId: String, fromTimestampMs: Long) {
@@ -170,6 +174,15 @@ class AppRepository(
     suspend fun setDefaultProvider(provider: ProviderConfig) {
         dao.setDefaultProvider(provider.id)
         settingsRepository.updateDefaultProviderAndModel(provider.id, provider.defaultModel)
+    }
+
+    suspend fun setProviderDefaultModel(provider: ProviderConfig, modelId: String) {
+        val clean = modelId.trim()
+        if (clean.isEmpty()) return
+        dao.updateProviderDefaultModel(provider.id, clean)
+        if (provider.isDefault) {
+            settingsRepository.updateDefaultProviderAndModel(provider.id, clean)
+        }
     }
 
     suspend fun updateProviderHealth(providerId: String, status: ProviderHealthStatus, error: String? = null) {
@@ -329,7 +342,7 @@ class AppRepository(
     suspend fun importConversationsJson(rawJson: String): Int {
         val bundle = ChatExportImportManager.importConversationsFromJson(rawJson)
         bundle.conversations.forEach { conv ->
-            dao.upsertConversation(conv.toEntity())
+            dao.upsertConversationSafe(conv.toEntity())
             bundle.messagesByConversation[conv.id].orEmpty().forEach { msg ->
                 dao.upsertMessage(msg.toEntity())
             }

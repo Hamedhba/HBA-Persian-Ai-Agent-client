@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -50,6 +53,7 @@ import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Tune
@@ -351,27 +355,25 @@ fun ChatScreen(
                     },
                 )
             } else {
-                SelectionContainer {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(messages, key = { it.id }) { msg ->
-                            val isLastAssistant = msg.role == MessageRole.ASSISTANT &&
-                                msg.id == messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.id
-                            ChatMessageBubble(
-                                message = msg,
-                                markdownEnabled = settings.markdownEnabled,
-                                isLastAssistant = isLastAssistant && !isGenerating,
-                                onEdit = {
-                                    editingMessage = msg
-                                    editBuffer = msg.content
-                                },
-                                onRegenerate = onRegenerate,
-                            )
-                        }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(messages, key = { it.id }) { msg ->
+                        val isLastAssistant = msg.role == MessageRole.ASSISTANT &&
+                            msg.id == messages.lastOrNull { it.role == MessageRole.ASSISTANT }?.id
+                        ChatMessageBubble(
+                            message = msg,
+                            markdownEnabled = settings.markdownEnabled,
+                            isLastAssistant = isLastAssistant && !isGenerating,
+                            onEdit = {
+                                editingMessage = msg
+                                editBuffer = msg.content
+                            },
+                            onRegenerate = onRegenerate,
+                        )
                     }
                 }
             }
@@ -553,74 +555,196 @@ fun ChatScreen(
         }
     }
 
-    // Quick Model Selector Sheet
+    // Quick Model Selector Sheet — shows ALL models of selected/all providers with live search
     if (showModelPicker) {
+        val enabledProviders = remember(providers) { providers.filter { it.isEnabled } }
+        var modelSearchQuery by remember(showModelPicker) { mutableStateOf("") }
+        var selectedSheetProviderId by remember(showModelPicker, activeProviderId) {
+            mutableStateOf(
+                if (enabledProviders.any { it.id == activeProviderId }) activeProviderId else null
+            )
+        }
+
+        val matchingEntries = remember(enabledProviders, models, selectedSheetProviderId, modelSearchQuery) {
+            val scopedProviders = if (selectedSheetProviderId == null) {
+                enabledProviders
+            } else {
+                enabledProviders.filter { it.id == selectedSheetProviderId }
+            }
+            scopedProviders.flatMap { prov ->
+                val provModels = models.filter { it.providerId == prov.id }
+                val baseList = if (provModels.isNotEmpty()) {
+                    provModels
+                } else if (prov.defaultModel.isNotBlank()) {
+                    listOf(AiModelInfo(prov.defaultModel, prov.defaultModel, prov.id, prov.name))
+                } else {
+                    emptyList()
+                }
+                baseList.filter { m ->
+                    modelSearchQuery.isBlank() ||
+                        m.id.contains(modelSearchQuery, ignoreCase = true) ||
+                        m.displayName.contains(modelSearchQuery, ignoreCase = true) ||
+                        prov.name.contains(modelSearchQuery, ignoreCase = true)
+                }.map { prov to it }
+            }
+        }
+
         ModalBottomSheet(onDismissRequest = { showModelPicker = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(strings.selectModel, style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(10.dp))
-                LazyColumn(
-                    modifier = Modifier.height(360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val enabledProviders = providers.filter { it.isEnabled }
-                    items(enabledProviders, key = { it.id }) { prov ->
-                        val provModels = models.filter { it.providerId == prov.id }
-                        val hasKey = !prov.requiresApiKey || configuredKeyIds.contains(prov.id)
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-                                .padding(12.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                HealthDot(prov.healthStatus)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(prov.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                                if (!hasKey) {
-                                    Text(
-                                        text = strings.missingApiKeyError.take(22) + "…",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
+                    Text(strings.selectModel, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = "${matchingEntries.size}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+
+                OutlinedTextField(
+                    value = modelSearchQuery,
+                    onValueChange = { modelSearchQuery = it },
+                    placeholder = { Text(strings.searchModels, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = if (modelSearchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { modelSearchQuery = "" }) {
+                                Icon(Icons.Outlined.Close, contentDescription = strings.close, modifier = Modifier.size(16.dp))
                             }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            val listToShow = if (provModels.isNotEmpty()) provModels.take(8) else listOf(
-                                AiModelInfo(prov.defaultModel, prov.defaultModel, prov.id, prov.name)
-                            )
-                            listToShow.forEach { m ->
-                                val selected = prov.id == activeProviderId && m.id == activeModelId
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surface
-                                        )
-                                        .clickable {
-                                            onSelectProviderAndModel(prov.id, m.id)
-                                            showModelPicker = false
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(m.id, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                                    if (selected) {
-                                        Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("chat_model_search_input"),
+                )
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedSheetProviderId == null,
+                            onClick = { selectedSheetProviderId = null },
+                            label = { Text(strings.allProviders) },
+                        )
+                    }
+                    items(enabledProviders, key = { it.id }) { prov ->
+                        val count = models.count { it.providerId == prov.id }
+                        FilterChip(
+                            selected = selectedSheetProviderId == prov.id,
+                            onClick = { selectedSheetProviderId = prov.id },
+                            leadingIcon = { HealthDot(prov.healthStatus) },
+                            label = { Text("${prov.name} ($count)") },
+                        )
+                    }
+                }
+
+                if (matchingEntries.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(180.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = strings.noMatchingModels,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 240.dp, max = 460.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(
+                            items = matchingEntries,
+                            key = { (prov, model) -> "${prov.id}::${model.id}" },
+                        ) { (prov, model) ->
+                            val selected = prov.id == activeProviderId && model.id == activeModelId
+                            val isProviderDefault = model.id == prov.defaultModel
+                            val hasKey = !prov.requiresApiKey || configuredKeyIds.contains(prov.id)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        width = if (selected) 1.5.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+                                        else MaterialTheme.colorScheme.surface
+                                    )
+                                    .clickable {
+                                        onSelectProviderAndModel(prov.id, model.id)
+                                        showModelPicker = false
                                     }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .testTag("chat_model_option_${prov.id}_${model.id}"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
+                                        Text(
+                                            text = model.id,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (selected || isProviderDefault) FontWeight.SemiBold else FontWeight.Normal,
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = prov.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (isProviderDefault) {
+                                            Text(
+                                                text = "• ${strings.defaultBadge}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        if (!hasKey) {
+                                            Text(
+                                                text = "• Key Missing",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (selected) {
+                                    Icon(
+                                        Icons.Outlined.CheckCircle,
+                                        contentDescription = strings.selectModel,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                 }
                             }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
@@ -700,7 +824,7 @@ private fun EmptyChatCanvas(
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = painterResource(id = R.drawable.hba_persian_ai_icon_1796581469039),
+                painter = painterResource(id = R.drawable.hba_ai_agent_icon_1796645993878),
                 contentDescription = strings.appName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -973,10 +1097,12 @@ private fun ChatMessageBubble(
 
                 // Main Content with Bidi Markdown
                 if (message.content.isNotBlank()) {
-                    BidiMarkdownView(
-                        content = message.content,
-                        markdownEnabled = markdownEnabled && !message.isError,
-                    )
+                    SelectionContainer {
+                        BidiMarkdownView(
+                            content = message.content,
+                            markdownEnabled = markdownEnabled && !message.isError,
+                        )
+                    }
                 }
 
                 // Usage & Actions Footer

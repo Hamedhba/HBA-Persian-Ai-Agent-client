@@ -5,11 +5,14 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface AppDao {
     // Conversations
+    // IMPORTANT: Never use OnConflictStrategy.REPLACE on conversations because SQLite REPLACE
+    // deletes the existing row and triggers ForeignKey.CASCADE, wiping all messages!
     @Query("SELECT * FROM conversations ORDER BY isPinned DESC, updatedAtMs DESC")
     fun observeConversations(): Flow<List<ConversationEntity>>
 
@@ -19,8 +22,22 @@ interface AppDao {
     @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
     suspend fun getConversation(id: String): ConversationEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertConversation(conversation: ConversationEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertConversationIgnore(conversation: ConversationEntity): Long
+
+    @Update
+    suspend fun updateConversationEntity(conversation: ConversationEntity)
+
+    @Transaction
+    suspend fun upsertConversationSafe(conversation: ConversationEntity) {
+        val insertedId = insertConversationIgnore(conversation)
+        if (insertedId == -1L) {
+            updateConversationEntity(conversation)
+        }
+    }
+
+    @Query("UPDATE conversations SET updatedAtMs = :updatedAtMs WHERE id = :id")
+    suspend fun touchConversationUpdatedAt(id: String, updatedAtMs: Long)
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteConversation(id: String)
@@ -71,6 +88,9 @@ interface AppDao {
 
     @Query("UPDATE providers SET isDefault = 1 WHERE id = :providerId")
     suspend fun markDefaultProvider(providerId: String)
+
+    @Query("UPDATE providers SET defaultModel = :modelId WHERE id = :providerId")
+    suspend fun updateProviderDefaultModel(providerId: String, modelId: String)
 
     // Models
     @Query("SELECT * FROM models ORDER BY providerId ASC, id ASC")

@@ -171,6 +171,10 @@ data class AppStrings(
     val exportSuccess: String,
     val importSuccess: String,
     val importFailed: String,
+    val discoveredModels: String,
+    val setAsDefaultModel: String,
+    val defaultModelSaved: String,
+    val noMatchingModels: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -337,6 +341,10 @@ val EnglishStrings = AppStrings(
     exportSuccess = "Conversations exported.",
     importSuccess = "Conversations imported.",
     importFailed = "Invalid conversation JSON file.",
+    discoveredModels = "Discovered Models",
+    setAsDefaultModel = "Set as provider default",
+    defaultModelSaved = "Default model saved",
+    noMatchingModels = "No models match your search.",
 )
 
 val PersianStrings = AppStrings(
@@ -503,6 +511,10 @@ val PersianStrings = AppStrings(
     exportSuccess = "خروجی گفتگوها آماده شد.",
     importSuccess = "گفتگوها با موفقیت وارد شدند.",
     importFailed = "قالب فایل JSON گفتگو معتبر نیست.",
+    discoveredModels = "مدل‌های یافت‌شده",
+    setAsDefaultModel = "انتخاب به عنوان مدل پیش‌فرض",
+    defaultModelSaved = "مدل پیش‌فرض ذخیره شد",
+    noMatchingModels = "مدلی با این جستجو پیدا نشد.",
 )
 
 fun stringsForLanguage(language: AppLanguage): AppStrings =

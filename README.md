@@ -8,6 +8,7 @@
 ## 🇬🇧 English Documentation
 <A HREF='https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/tag/v1.0.7'>
 RELEASE APK</A>
+<br>
 **HBA Persian AI Chat** (`com.hba.persianai.chat`) is a native Android multi-provider AI chatbot and extensible AI agent platform built with **Kotlin** and **Jetpack Compose (Material 3)**. Designed with a **Gold & Obsidian Black** brand identity (Light theme by default with Dark Obsidian & Gold mode), it provides complete **English & Persian (Farsi)** localization, intelligent **mixed RTL/LTR Bidi Markdown** rendering, **Projects & Chat Organization**, **multi-file & camera attachments**, **modular Web Search across 12 search modes/engines**, **Deep Reasoning mode**, **send-time Device Clock context**, real-time **SSE streaming**, **AI Agent tool calling**, **multi-model side-by-side comparison**, and **Android Keystore AES-256-GCM** secret management.
 
 > **Implementation Note:** Implemented natively in Kotlin + Jetpack Compose (`AGP 9.1.1`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`, Room SQLite v3, OkHttp SSE, Jetpack DataStore, Kotlin Coroutines & Flow). Automated GitHub Actions CI builds & tests are configured in `.github/workflows/android-apk.yml`.

@@ -111,7 +111,10 @@ Independent protocol connectors implementing `AiProviderConnector` with real HTT
 - **Data & Privacy Management (No Account System)**: Dedicated **Settings → Data & Privacy** workspace clearly distinguishing local storage from external AI/search services, featuring all 7 controls (clear individual conversation, clear all chat history, delete locally stored files/attachments, clear cache, reset preferences, remove saved API keys, and full local data reset).
 - **Bilingual Privacy Policy (In-App & Public Webpage)**: Built-in EN (LTR) / FA (RTL) Privacy Policy viewer plus responsive static HTML5 webpage at `privacy-policy/index.html` and `docs/privacy-policy/index.html`.
 - **Cleartext Guard (`network_security_config.xml`)**: Requires HTTPS for remote servers (HTTP allowed only for `localhost`, `127.0.0.1`, `10.0.2.2`).
-- **About Section**: English developer credit inside Settings (**Programmed & Developed by Hamed Bazargani** — `Hamed.bazargani@gmail.com`).
+- **In-App Updates & Distribution Channel Separation**:
+  - **GitHub APK Builds (`DISTRIBUTION_CHANNEL=GITHUB`)**: Checks official public GitHub Releases (`https://api.github.com/repos/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest`) with SemVer 2.0.0 comparison, release metadata caching, optional `.sha256` checksum verification, APK package & signing certificate match validation, monotonic `versionCode` check, Android 8+ unknown-sources permission flow, and official `PackageInstaller` (`FileProvider`) handoff.
+  - **Google Play Builds (`DISTRIBUTION_CHANNEL=GOOGLE_PLAY`)**: Automatically omits `REQUEST_INSTALL_PACKAGES` from the merged AAB manifest, disables GitHub APK downloads/installers completely, and routes update prompts to Google Play.
+- **About Section**: English developer credit inside Settings (**Programmed & Developed by Hamed Bazargani** — `Hamed.bazargani@gmail.com`) with live Installed Version, Latest GitHub Version, Update Status, Last Check Time, Check for Updates button, and GitHub links.
 
 ---
 
@@ -122,28 +125,32 @@ app/src/main/java/com/example/
 ├── agent/          # AgentEngine & ToolRegistry (Calculator, Jalali Date, JSON, Text, Web, Webhook)
 ├── chat/           # ChatContextBuilder (System Prompt + Device Time + Web Search + Attachment notes)
 ├── core/           # AndroidKeyStoreSecureStorage, UrlValidator, AttachmentManager, ImageAttachmentService, FileExtractionService, DeviceTimeService
-├── data/           # Room Entities, AppDao, HbaDatabase (v3), SettingsDataStore, AppRepository, ChatExportImportManager
-├── domain/         # Domain models, SearchEngineId, ReasoningConfiguration, ComplianceModels, StreamEvent
-├── localization/   # AppLanguage, AppStrings (EN/FA), ComplianceStrings (EN/FA), BidiTextProcessor
+├── data/           # Room Entities, AppDao, HbaDatabase (v4), SettingsDataStore, AppRepository, ChatExportImportManager
+├── domain/         # Domain models, SearchEngineId, ReasoningConfiguration, ComplianceModels, UpdateModels, StreamEvent
+├── localization/   # AppLanguage, AppStrings (EN/FA), ComplianceStrings (EN/FA), UpdateStrings (EN/FA), BidiTextProcessor
 ├── providers/      # OpenAiCompatibleConnector, AnthropicConnector, GeminiConnector, CohereConnector
 ├── reasoning/      # ReasoningCapabilityManager & smart reasoning model selector
 ├── reporting/      # ContentReportService (HTTPS validation, duplicate guard, honest no-backend handling)
 ├── routing/        # SmartProviderRouter (Manual, Priority Failover, Cost/Health Aware)
 ├── search/         # SearchEngineSelector, WebSearchManager, Tavily/Brave/Bing/Exa/Serper/GoogleCSE/SerpAPI/Perplexity/DDG/Custom
-└── ui/             # MainViewModel, HbaRootApp, BidiMarkdownView, ReportContentDialog, DataPrivacySection, PrivacyPolicyScreen
+├── update/         # GitHubReleaseClient, VersionComparator, DistributionChannelResolver, ApkDownloadAndVerifyManager, AppUpdateManager
+└── ui/             # MainViewModel, HbaRootApp, BidiMarkdownView, UpdateNotificationDialog, ReportContentDialog, DataPrivacySection, PrivacyPolicyScreen
 ```
 
 ### Build & Test
 
 ```bash
-# Run all Unit & Robolectric UI/DB Tests (30 tests)
+# Run all Unit & Robolectric UI/DB Tests
 gradle :app:testDebugUnitTest
 
-# Build Debug APK
-gradle :app:assembleDebug
+# Build Debug APK (GitHub channel)
+gradle :app:assembleDebug -PDISTRIBUTION_CHANNEL=GITHUB
 
-# Build Release APK (requires release signing keystore environment if configured)
-gradle :app:assembleRelease
+# Build Release APK for GitHub Releases (includes REQUEST_INSTALL_PACKAGES + SHA-256 verification)
+gradle :app:assembleRelease -PDISTRIBUTION_CHANNEL=GITHUB
+
+# Build Release AAB for Google Play (excludes REQUEST_INSTALL_PACKAGES & GitHub APK self-installer)
+gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
 ```
 
 ### Additional Documentation
@@ -260,7 +267,10 @@ gradle :app:assembleRelease
 - **مدیریت داده‌ها و حریم خصوصی (بدون سیستم حساب کاربری)**: بخش اختصاصی در **تنظیمات ← مدیریت داده‌ها و حریم خصوصی** شامل پاک‌سازی گفتگوی انتخابی، پاک‌سازی کل تاریخچه گفتگوها، حذف فایل‌ها و پیوست‌های محلی، پاک‌سازی کش، بازنشانی تنظیمات، حذف کلیدهای API و پاک‌سازی کامل داده‌های محلی به همراه شفاف‌سازی نگهداری داده‌ها نزد سرویس‌های خارجی.
 - **سیاست حفظ حریم خصوصی دوزبانه (درون‌برنامه‌ای و نسخه وب)**: صفحه سیاست حریم خصوصی دوزبانه فارسی (RTL) و انگلیسی (LTR) داخل برنامه به همراه فایل وب استاتیک در `privacy-policy/index.html` و `docs/privacy-policy/index.html`.
 - الزام HTTPS برای سرورهای راه دور در `network_security_config.xml` (HTTP فقط برای `localhost`، `127.0.0.1` و `10.0.2.2`).
-- بخش **About** در تنظیمات با مشخصات توسعه‌دهنده به زبان انگلیسی (`Hamed Bazargani` — `Hamed.bazargani@gmail.com`).
+- **به‌روزرسانی درون‌برنامه‌ای و جداسازی کانال انتشار (GitHub در برابر Google Play)**:
+  - **نسخه APK گیت‌هاب (`DISTRIBUTION_CHANNEL=GITHUB`)**: بررسی خودکار و دستی آخرین نسخه منتشرشده در GitHub Releases بدون نیاز به توکن، مقایسه دقیق نسخه SemVer 2.0.0، کش فراداده و کنترل نرخ درخواست، دانلود ایمن از HTTPS، راستی‌آزمایی هش **SHA-256**، تطبیق نام پکیج، امضای گواهی توسعه‌دهنده و `versionCode` بالاتر، مدیریت مجوز نصب در اندروید ۸+ و نصب از طریق `PackageInstaller` رسمی اندروید با حفظ کامل داده‌ها.
+  - **نسخه AAB گوگل‌پلی (`DISTRIBUTION_CHANNEL=GOOGLE_PLAY`)**: حذف کامل مجوز `REQUEST_INSTALL_PACKAGES` از مانیفست نهایی، غیرفعال‌سازی کامل دانلود و نصب APK از گیت‌هاب، و هدایت به صفحه Google Play.
+- بخش **About** در تنظیمات با مشخصات توسعه‌دهنده به زبان انگلیسی (`Hamed Bazargani` — `Hamed.bazargani@gmail.com`) همراه با نمایش نسخه نصب‌شده، آخرین نسخه گیت‌هاب، وضعیت آپدیت، زمان آخرین بررسی، دکمه **Check for Updates** و لینک‌های مخزن و Releases گیت‌هاب.
 
 ---
 
@@ -271,27 +281,32 @@ app/src/main/java/com/example/
 ├── agent/          # موتور عامل هوشمند و رجیستری ابزارها
 ├── chat/           # سازنده زمینه پیام (System Prompt + ساعت دستگاه + نتایج جستجو + هشدار پیوست)
 ├── core/           # رمزنگاری Keystore، اعتبارسنجی URL، مدیریت پیوست، استخراج DOCX/XLSX/PDF و سرویس زمان دستگاه
-├── data/           # پایگاه‌داده Room نسخه ۳، DataStore، مخزن داده و خروجی/ورود JSON
-├── domain/         # مدل‌های دامنه، موتورهای جستجو، تنظیمات استدلال و رویدادهای استریم
-├── localization/   # دوزبانه‌سازی EN/FA و موتور هوشمند Bidi
+├── data/           # پایگاه‌داده Room نسخه ۴، DataStore، مخزن داده و خروجی/ورود JSON
+├── domain/         # مدل‌های دامنه، موتورهای جستجو، تنظیمات استدلال، انطباق و مدل‌های به‌روزرسانی
+├── localization/   # دوزبانه‌سازی EN/FA، رشته‌های به‌روزرسانی و موتور هوشمند Bidi
 ├── providers/      # آداپتورهای OpenAI-Compatible، Anthropic، Gemini و Cohere v2
 ├── reasoning/      # تشخیص قابلیت استدلال مدل‌ها و انتخاب خودکار مدل استدلال‌گر
+├── reporting/      # سرویس گزارش محتوای نامناسب هوش مصنوعی
 ├── routing/        # مسیریابی هوشمند و جایگزینی خودکار ارائه‌دهندگان
 ├── search/         # انتخابگر موتور جستجو، مدیریت جستجوی وب و آداپتورهای ۱۲ حالت جستجو
-└── ui/             # MainViewModel، ناوبری تطبیق‌پذیر گوشی/تبلت، صفحه تنظیمات جستجو و رابط کاربری Material 3
+├── update/         # کلاینت GitHub Releases، مقایسه SemVer، تفکیک کانال Play/GitHub و راستی‌آزمایی APK
+└── ui/             # MainViewModel، ناوبری تطبیق‌پذیر گوشی/تبلت، دیالوگ آپدیت دوزبانه و رابط کاربری Material 3
 ```
 
 ### ساخت و اجرای تست‌ها
 
 ```bash
-# اجرای تمام تست‌های واحد و Robolectric (۳۰ تست)
+# اجرای تمام تست‌های واحد و Robolectric
 gradle :app:testDebugUnitTest
 
 # ساخت APK نسخه آزمایشی (Debug)
-gradle :app:assembleDebug
+gradle :app:assembleDebug -PDISTRIBUTION_CHANNEL=GITHUB
 
-# ساخت APK نسخه نهایی (Release)
-gradle :app:assembleRelease
+# ساخت APK نسخه نهایی برای گیت‌هاب
+gradle :app:assembleRelease -PDISTRIBUTION_CHANNEL=GITHUB
+
+# ساخت AAB نسخه نهایی برای گوگل‌پلی (بدون REQUEST_INSTALL_PACKAGES)
+gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
 ```
 
 ### مستندات تکمیلی

@@ -34,9 +34,12 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.ModelTraining
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +49,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -76,13 +80,19 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.AppSettings
 import com.example.domain.model.Conversation
+import com.example.domain.model.DistributionChannel
 import com.example.domain.model.LocalStorageSummary
 import com.example.domain.model.RoutingStrategy
+import com.example.domain.model.UpdateAvailabilityStatus
+import com.example.domain.model.UpdateCheckState
 import com.example.localization.AppLanguage
 import com.example.localization.EnglishStrings
 import com.example.localization.LocalAppStrings
+import com.example.localization.LocalUpdateStrings
 import com.example.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,8 +128,14 @@ fun SettingsScreen(
     onRemoveSavedApiKeys: () -> Unit = {},
     onClearAllLocalApplicationData: () -> Unit = {},
     onSaveReportEndpointUrl: (String) -> Unit = {},
+    updateState: UpdateCheckState = UpdateCheckState(),
+    onCheckForUpdates: () -> Unit = {},
+    onOpenUpdateDialog: () -> Unit = {},
+    onOpenGitHubRepo: () -> Unit = {},
+    onOpenGitHubReleases: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
+    val uStrings = LocalUpdateStrings.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -228,6 +244,30 @@ fun SettingsScreen(
                             subtitle = strings.searchSettingsSubtitle,
                             tag = "settings_nav_search",
                             onClick = onOpenSearchSettings,
+                        )
+                        val updatesRowSubtitle = when (updateState.status) {
+                            UpdateAvailabilityStatus.CHECKING -> uStrings.checkingForUpdatesBanner
+                            UpdateAvailabilityStatus.UPDATE_AVAILABLE ->
+                                "${uStrings.updateAvailableBanner} (${updateState.latestVersionLabel.orEmpty()})"
+                            UpdateAvailabilityStatus.UP_TO_DATE ->
+                                "${uStrings.upToDateBanner} (v${updateState.installedVersion.versionName})"
+                            UpdateAvailabilityStatus.ERROR -> uStrings.checkFailedBanner
+                            UpdateAvailabilityStatus.IDLE -> uStrings.navUpdatesSubtitle
+                        }
+                        SettingsNavRow(
+                            icon = Icons.Outlined.SystemUpdate,
+                            title = uStrings.navUpdatesTitle,
+                            subtitle = updatesRowSubtitle,
+                            tag = "settings_nav_updates",
+                            onClick = {
+                                if (updateState.status == UpdateAvailabilityStatus.UPDATE_AVAILABLE &&
+                                    updateState.latestRelease != null
+                                ) {
+                                    onOpenUpdateDialog()
+                                } else {
+                                    onCheckForUpdates()
+                                }
+                            },
                         )
                     }
                 }
@@ -408,11 +448,96 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth().testTag("about_section_card"),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(
-                                text = EnglishStrings.versionLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            val installedText = "v${updateState.installedVersion.versionName} (build ${updateState.installedVersion.versionCode})"
+                            val latestGitHubText = updateState.latestVersionLabel
+                                ?: if (updateState.status == UpdateAvailabilityStatus.ERROR) "Unavailable" else "Not checked yet"
+                            val statusText = when (updateState.status) {
+                                UpdateAvailabilityStatus.UP_TO_DATE -> "Up to date"
+                                UpdateAvailabilityStatus.UPDATE_AVAILABLE -> "New update available"
+                                UpdateAvailabilityStatus.CHECKING -> "Checking for updates..."
+                                UpdateAvailabilityStatus.ERROR -> "Unable to check for updates"
+                                UpdateAvailabilityStatus.IDLE -> "Not checked yet"
+                            }
+                            val lastCheckText = updateState.lastCheckedAtMs?.let { ts ->
+                                SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(ts))
+                            } ?: "Never"
+                            val channelText = if (updateState.distributionChannel == DistributionChannel.GOOGLE_PLAY) {
+                                "Google Play"
+                            } else {
+                                "GitHub Release"
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    AboutVersionRow(
+                                        label = "Installed Version",
+                                        value = installedText,
+                                        tag = "about_installed_version",
+                                    )
+                                    AboutVersionRow(
+                                        label = "Latest GitHub Version",
+                                        value = latestGitHubText,
+                                        tag = "about_latest_version",
+                                    )
+                                    AboutVersionRow(
+                                        label = "Update Status",
+                                        value = statusText,
+                                        tag = "about_update_status",
+                                    )
+                                    AboutVersionRow(
+                                        label = "Last Check",
+                                        value = lastCheckText,
+                                        tag = "about_last_check_time",
+                                    )
+                                    AboutVersionRow(
+                                        label = "Distribution Channel",
+                                        value = channelText,
+                                        tag = "about_distribution_channel",
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = onCheckForUpdates,
+                                    enabled = updateState.status != UpdateAvailabilityStatus.CHECKING,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("about_check_updates_button"),
+                                ) {
+                                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        if (updateState.status == UpdateAvailabilityStatus.CHECKING) "Checking..."
+                                        else "Check for Updates",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (updateState.status == UpdateAvailabilityStatus.UPDATE_AVAILABLE &&
+                                    updateState.latestRelease != null
+                                ) {
+                                    Button(
+                                        onClick = onOpenUpdateDialog,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("about_open_update_button"),
+                                    ) {
+                                        Text("Update")
+                                    }
+                                }
+                            }
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
@@ -434,6 +559,34 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = onOpenGitHubRepo,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("about_github_repo_link"),
+                                ) {
+                                    Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("GitHub Repo", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenGitHubReleases,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("about_github_releases_link"),
+                                ) {
+                                    Icon(Icons.Outlined.SystemUpdate, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Releases", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
 
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -563,5 +716,31 @@ private fun SettingsNavRow(
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+@Composable
+private fun AboutVersionRow(
+    label: String,
+    value: String,
+    tag: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag(tag),
+        )
     }
 }

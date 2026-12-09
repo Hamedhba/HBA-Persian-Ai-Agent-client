@@ -8,6 +8,17 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val requestedTasks = gradle.startParameter.taskNames.joinToString(" ").lowercase()
+val explicitDistributionChannel = providers.gradleProperty("DISTRIBUTION_CHANNEL").orNull
+  ?: System.getenv("DISTRIBUTION_CHANNEL")
+val resolvedDistributionChannel = when {
+  explicitDistributionChannel.equals("GOOGLE_PLAY", ignoreCase = true) ||
+    explicitDistributionChannel.equals("PLAY", ignoreCase = true) -> "GOOGLE_PLAY"
+  explicitDistributionChannel.equals("GITHUB", ignoreCase = true) -> "GITHUB"
+  requestedTasks.contains("bundle") -> "GOOGLE_PLAY"
+  else -> "GITHUB"
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -18,6 +29,10 @@ android {
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+
+    buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"$resolvedDistributionChannel\"")
+    buildConfigField("String", "GITHUB_OWNER", "\"Hamedhba\"")
+    buildConfigField("String", "GITHUB_REPO", "\"HBA-Persian-Ai-Agent-client\"")
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -54,6 +69,10 @@ android {
   buildFeatures {
     compose = true
     buildConfig = true
+  }
+  if (resolvedDistributionChannel == "GITHUB") {
+    sourceSets.getByName("debug").manifest.srcFile("src/githubManifest/AndroidManifest.xml")
+    sourceSets.getByName("release").manifest.srcFile("src/githubManifest/AndroidManifest.xml")
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {

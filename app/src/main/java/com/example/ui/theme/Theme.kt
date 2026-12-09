@@ -13,8 +13,10 @@ import androidx.compose.ui.unit.dp
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.LocalComplianceStrings
+import com.example.localization.LocalUpdateStrings
 import com.example.localization.complianceStringsForLanguage
 import com.example.localization.stringsForLanguage
+import com.example.localization.updateStringsForLanguage
 
 private val HbaLightColorScheme = lightColorScheme(
     primary = GoldPrimaryLight,
@@ -79,11 +81,13 @@ fun HbaPersianAiTheme(
     val colorScheme = if (darkTheme) HbaDarkColorScheme else HbaLightColorScheme
     val strings = stringsForLanguage(language)
     val complianceStrings = complianceStringsForLanguage(language)
+    val updateStrings = updateStringsForLanguage(language)
 
     CompositionLocalProvider(
         LocalLayoutDirection provides language.layoutDirection,
         LocalAppStrings provides strings,
         LocalComplianceStrings provides complianceStrings,
+        LocalUpdateStrings provides updateStrings,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

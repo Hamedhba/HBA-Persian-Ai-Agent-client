@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AgentSettings
@@ -20,6 +21,12 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "hba_settings")
+
+data class UpdateCacheSnapshot(
+    val lastCheckAtMs: Long? = null,
+    val cachedReleaseJson: String? = null,
+    val dismissedVersionTag: String? = null,
+)
 
 class SettingsRepository(private val context: Context) {
 
@@ -43,11 +50,22 @@ class SettingsRepository(private val context: Context) {
         val AUTO_SELECT_REASONING_MODEL = booleanPreferencesKey("auto_select_reasoning_model")
         val ALWAYS_INCLUDE_CURRENT_TIME = booleanPreferencesKey("always_include_current_time")
         val REPORT_ENDPOINT_URL = stringPreferencesKey("report_endpoint_url")
+        val UPDATE_LAST_CHECK_MS = longPreferencesKey("update_last_check_ms")
+        val UPDATE_CACHED_RELEASE_JSON = stringPreferencesKey("update_cached_release_json")
+        val UPDATE_DISMISSED_TAG = stringPreferencesKey("update_dismissed_tag")
         val AGENT_SYSTEM_PROMPT = stringPreferencesKey("agent_system_prompt")
         val AGENT_CUSTOM_INSTRUCTIONS = stringPreferencesKey("agent_custom_instructions")
         val AGENT_MAX_ITERATIONS = intPreferencesKey("agent_max_iterations")
         val AGENT_MAX_EXEC_SECONDS = intPreferencesKey("agent_max_exec_seconds")
         val AGENT_TOOL_PERMISSIONS = stringPreferencesKey("agent_tool_permissions")
+    }
+
+    val updateCacheFlow: Flow<UpdateCacheSnapshot> = context.settingsDataStore.data.map { prefs ->
+        UpdateCacheSnapshot(
+            lastCheckAtMs = prefs[Keys.UPDATE_LAST_CHECK_MS],
+            cachedReleaseJson = prefs[Keys.UPDATE_CACHED_RELEASE_JSON],
+            dismissedVersionTag = prefs[Keys.UPDATE_DISMISSED_TAG],
+        )
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -149,6 +167,25 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun updateReportEndpointUrl(url: String) {
         context.settingsDataStore.edit { it[Keys.REPORT_ENDPOINT_URL] = url.trim() }
+    }
+
+    suspend fun saveUpdateCache(lastCheckAtMs: Long, cachedReleaseJson: String?) {
+        context.settingsDataStore.edit {
+            it[Keys.UPDATE_LAST_CHECK_MS] = lastCheckAtMs
+            if (cachedReleaseJson != null) {
+                it[Keys.UPDATE_CACHED_RELEASE_JSON] = cachedReleaseJson
+            }
+        }
+    }
+
+    suspend fun setDismissedUpdateTag(tag: String?) {
+        context.settingsDataStore.edit {
+            if (tag.isNullOrBlank()) {
+                it.remove(Keys.UPDATE_DISMISSED_TAG)
+            } else {
+                it[Keys.UPDATE_DISMISSED_TAG] = tag
+            }
+        }
     }
 
     suspend fun resetAllPreferences() {

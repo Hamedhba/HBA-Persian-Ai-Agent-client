@@ -38,6 +38,9 @@ import com.example.routing.SmartProviderRouter
 import com.example.search.SearchEngineSelector
 import com.example.search.SearchKeyStorage
 import com.example.search.WebSearchManager
+import com.example.update.ApkDownloadAndVerifyManager
+import com.example.update.AppUpdateManager
+import com.example.update.GitHubReleaseClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -56,6 +59,9 @@ class AppRepository(
     val deviceTimeService: DeviceTimeService = DeviceTimeService(),
     val contentReportService: ContentReportService = ContentReportService(dao),
     private val localDataManagementService: LocalDataManagementService? = null,
+    val gitHubReleaseClient: GitHubReleaseClient = GitHubReleaseClient(),
+    val apkDownloadManager: ApkDownloadAndVerifyManager? = null,
+    val appUpdateManager: AppUpdateManager? = null,
 ) {
     val projectsFlow: Flow<List<Project>> =
         dao.observeProjects().map { list -> list.map { it.toDomain() } }
@@ -515,10 +521,21 @@ class AppContainer(context: Context) {
         secureKeyStore = secureKeyStore,
         settingsRepository = settingsRepository,
     )
+    val apkDownloadManager: ApkDownloadAndVerifyManager = ApkDownloadAndVerifyManager(context)
+    val gitHubReleaseClient: GitHubReleaseClient = GitHubReleaseClient()
+    val appUpdateManager: AppUpdateManager = AppUpdateManager(
+        context = context,
+        settingsRepository = settingsRepository,
+        releaseClient = gitHubReleaseClient,
+        apkDownloadManager = apkDownloadManager,
+    )
     val repository: AppRepository = AppRepository(
         dao = database.appDao(),
         secureKeyStore = secureKeyStore,
         settingsRepository = settingsRepository,
         localDataManagementService = localDataManagementService,
+        gitHubReleaseClient = gitHubReleaseClient,
+        apkDownloadManager = apkDownloadManager,
+        appUpdateManager = appUpdateManager,
     )
 }

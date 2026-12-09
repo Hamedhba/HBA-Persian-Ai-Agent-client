@@ -38,8 +38,11 @@ import com.example.domain.model.WebSearchMetadata
 import com.example.domain.model.LocalStorageSummary
 import com.example.domain.model.ReportCategory
 import com.example.domain.model.ReportSubmissionResult
+import com.example.domain.model.UpdateAvailabilityStatus
+import com.example.domain.model.UpdateCheckState
 import com.example.localization.AppLanguage
 import com.example.localization.complianceStringsForLanguage
+import com.example.localization.updateStringsForLanguage
 import com.example.providers.interfaces.ChatRequest
 import com.example.providers.interfaces.TestConnectionResult
 import com.example.reasoning.ReasoningCapabilityInfo
@@ -201,6 +204,9 @@ class MainViewModel(
     private val _reportDialogState = MutableStateFlow<ReportDialogState>(ReportDialogState.Idle)
     val reportDialogState: StateFlow<ReportDialogState> = _reportDialogState.asStateFlow()
 
+    val updateState: StateFlow<UpdateCheckState> =
+        repository.appUpdateManager?.state ?: MutableStateFlow(UpdateCheckState()).asStateFlow()
+
     val activeReasoningCapability: StateFlow<ReasoningCapabilityInfo?> = combine(
         conversations,
         _activeConversationId,
@@ -224,6 +230,9 @@ class MainViewModel(
             repository.initializeDefaultsIfNeeded()
             refreshConfiguredKeys()
             refreshStorageSummary()
+        }
+        viewModelScope.launch {
+            repository.appUpdateManager?.initializeAndCheckOnStartupIfEligible()
         }
         viewModelScope.launch {
             combine(
@@ -650,6 +659,66 @@ class MainViewModel(
             }
             _isCleaningData.value = false
         }
+    }
+
+    // --- GitHub / Google Play App Update Management ---
+    fun checkForUpdatesManually() {
+        val manager = repository.appUpdateManager ?: return
+        viewModelScope.launch {
+            val uStrings = updateStringsForLanguage(settings.value.language)
+            val result = manager.checkForUpdates(manual = true)
+            when (result.status) {
+                UpdateAvailabilityStatus.UP_TO_DATE -> _statusBanner.value = uStrings.upToDateBanner
+                UpdateAvailabilityStatus.ERROR -> _statusBanner.value = result.errorMessage ?: uStrings.checkFailedBanner
+                else -> Unit
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        repository.appUpdateManager?.openUpdateDialog()
+    }
+
+    fun dismissUpdateDialog(postponeThisVersion: Boolean = true) {
+        viewModelScope.launch {
+            repository.appUpdateManager?.dismissUpdateDialog(postponeThisVersion)
+        }
+    }
+
+    fun startUpdateDownload() {
+        repository.appUpdateManager?.startApkDownloadAndVerify(viewModelScope)
+    }
+
+    fun cancelUpdateDownload() {
+        repository.appUpdateManager?.cancelDownload()
+    }
+
+    fun requestOrResumeUpdateInstall() {
+        repository.appUpdateManager?.requestInstallPermissionOrResume()
+    }
+
+    fun onAppResumedForUpdateCheck() {
+        repository.appUpdateManager?.retryVerificationAndInstallAfterPermission()
+    }
+
+    fun resetUpdateDownloadState() {
+        repository.appUpdateManager?.notifyInstallationCancelledOrResetDownloadState()
+    }
+
+    fun openUpdateReleaseInBrowser() {
+        repository.appUpdateManager?.openReleaseInBrowser()
+    }
+
+    fun openGooglePlayForUpdate() {
+        repository.appUpdateManager?.openGooglePlayStore()
+    }
+
+    fun openGitHubRepo() {
+        repository.appUpdateManager?.openGitHubRepo()
+    }
+
+    fun openGitHubReleases() {
+        repository.appUpdateManager?.openGitHubReleases()
     }
 
     // --- Chat Sending / Streaming / Agent ---

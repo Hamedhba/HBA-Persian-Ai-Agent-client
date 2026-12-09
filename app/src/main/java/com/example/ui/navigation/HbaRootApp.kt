@@ -68,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,16 +80,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.Conversation
 import com.example.domain.model.Project
 import com.example.localization.AppStrings
 import com.example.localization.LocalAppStrings
 import com.example.ui.MainViewModel
+import com.example.ui.components.UpdateNotificationDialog
 import com.example.ui.screens.AgentScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.CompareScreen
@@ -146,6 +151,18 @@ fun HbaRootApp(viewModel: MainViewModel) {
     val storageSummary by viewModel.storageSummary.collectAsStateWithLifecycle()
     val isCleaningData by viewModel.isCleaningData.collectAsStateWithLifecycle()
     val reportDialogState by viewModel.reportDialogState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onAppResumedForUpdateCheck()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     HbaPersianAiTheme(
         darkTheme = settings.darkTheme,
@@ -389,6 +406,11 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onRemoveSavedApiKeys = { viewModel.removeSavedApiKeysFromPrivacy() },
                                 onClearAllLocalApplicationData = { viewModel.clearAllLocalApplicationDataFromPrivacy() },
                                 onSaveReportEndpointUrl = { viewModel.updateReportEndpointUrl(it) },
+                                updateState = updateState,
+                                onCheckForUpdates = { viewModel.checkForUpdatesManually() },
+                                onOpenUpdateDialog = { viewModel.openUpdateDialog() },
+                                onOpenGitHubRepo = { viewModel.openGitHubRepo() },
+                                onOpenGitHubReleases = { viewModel.openGitHubReleases() },
                             )
                             AppDestination.SEARCH_SETTINGS -> SearchSettingsScreen(
                                 settings = settings,
@@ -531,6 +553,19 @@ fun HbaRootApp(viewModel: MainViewModel) {
                 ) {
                     contentSlot(true)
                 }
+            }
+
+            if (updateState.shouldShowDialog) {
+                UpdateNotificationDialog(
+                    updateState = updateState,
+                    onDismissLater = { viewModel.dismissUpdateDialog(postponeThisVersion = true) },
+                    onStartDownload = { viewModel.startUpdateDownload() },
+                    onCancelDownload = { viewModel.cancelUpdateDownload() },
+                    onGrantOrResumeInstall = { viewModel.requestOrResumeUpdateInstall() },
+                    onResetAfterCancel = { viewModel.resetUpdateDownloadState() },
+                    onOpenInBrowser = { viewModel.openUpdateReleaseInBrowser() },
+                    onOpenPlayStore = { viewModel.openGooglePlayForUpdate() },
+                )
             }
         }
     }

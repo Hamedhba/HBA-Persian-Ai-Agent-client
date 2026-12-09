@@ -33,7 +33,7 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/my-upload-key.jks"
           test -s "${RUNNER_TEMP}/my-upload-key.jks"
 
-      - name: Build signed release AAB
+      - name: Build signed release AAB (Google Play channel)
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -41,14 +41,19 @@ jobs:
         run: |
           test -n "$STORE_PASSWORD" || { echo "Missing GitHub Secret: STORE_PASSWORD"; exit 1; }
           test -n "$KEY_PASSWORD" || { echo "Missing GitHub Secret: KEY_PASSWORD"; exit 1; }
-          ./gradlew --no-daemon :app:bundleRelease
+          ./gradlew --no-daemon :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
 
-      - name: Verify signed AAB
+      - name: Verify signed AAB & Google Play manifest compliance
         run: |
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$AAB"
           jarsigner -verify -verbose -certs "$AAB" >/dev/null
-          echo "Signed AAB verified successfully."
+          MERGED_MANIFEST="app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
+          if [ -f "$MERGED_MANIFEST" ] && grep -q "REQUEST_INSTALL_PACKAGES" "$MERGED_MANIFEST"; then
+            echo "ERROR: Google Play AAB build must NOT contain REQUEST_INSTALL_PACKAGES!"
+            exit 1
+          fi
+          echo "Signed AAB and Google Play manifest compliance verified successfully."
 
       - name: Upload signed AAB artifact
         uses: actions/upload-artifact@v4

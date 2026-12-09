@@ -1,15 +1,68 @@
+<div align="center">
+
 # HBA Persian AI Chat
 
-[English Documentation](#-english-documentation) | [مستندات فارسی (Persian)](#-persian-documentation)
+### Your AI Workspace. Persian-First. Provider-Flexible.
+
+**A powerful Android AI chat client and extensible AI Agent — with native Persian RTL, English LTR, and intelligent mixed-direction text rendering.**
+
+[![Latest Release](https://img.shields.io/github/v/release/Hamedhba/HBA-Persian-Ai-Agent-client?style=for-the-badge&color=D4AF37&label=LATEST%20RELEASE)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Hamedhba/HBA-Persian-Ai-Agent-client/total?style=for-the-badge&color=208BCE)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
+[![License](https://img.shields.io/github/license/Hamedhba/HBA-Persian-Ai-Agent-client?style=for-the-badge)](LICENSE)
+[![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
+
+[ **⬇ DOWNLOAD LATEST APK** ](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest) · [ **📚 SETUP GUIDES** ](#-guides--documentation) · [ **✨ FEATURES** ](#-what-makes-hba-different) · [ **🇮🇷 فارسی** ](#-مستندات-فارسی)
+
+</div>
+
+---
+
+## 🚀 Get Started in 3 Steps
+
+| Step | What to do |
+|---|---|
+| **1. Download** | Get the latest APK from [GitHub Releases](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest). |
+| **2. Install** | Install the APK on Android. If prompted, allow your browser or file manager to install unknown apps. |
+| **3. Connect AI** | Open **Settings → Providers**, add an API key for a provider, test the connection, fetch models, and start chatting. |
+
+> **Google Play:** The Google Play AAB is a separate distribution build. GitHub Releases provide installable APK files.
+
+## 📚 Guides & Documentation
+
+Start here — setup guides are available in English and Persian where indicated.
+
+| Guide | Description |
+|---|---|
+| [OpenRouter + Free NVIDIA Nemotron](docs/OPENROUTER_NEMOTRON_SETUP.md) | Connect OpenRouter and select a free Nemotron model — **English + فارسی**, step by step. |
+| [Provider & Web Search Setup](docs/PROVIDER_SETUP.md) | Configure AI providers, API keys, models, and search services. |
+| [Architecture & API Integration](docs/ARCHITECTURE.md) | Technical architecture and integration details. |
+| [Privacy Policy Deployment](docs/PRIVACY_POLICY_DEPLOYMENT.md) | Host and configure the public privacy policy for Google Play. |
+| [Privacy Policy](privacy-policy/index.html) | Public privacy information. |
+
+## ✨ What Makes HBA Different
+
+- **Persian-first experience:** Native right-to-left interface, Persian localization, and typography designed for comfortable Farsi use.
+- **Real bilingual interface:** Switch between Persian and English at runtime; Persian screens use RTL and English screens use LTR.
+- **Smart mixed-direction rendering:** Persian and English can coexist in one message. The renderer keeps Persian paragraphs RTL while isolating English words, URLs, IP addresses, commands, file paths, and code as LTR so punctuation and technical text do not become scrambled.
+- **Bring your own model:** Connect multiple AI providers, discover their model catalogs, and choose a different model for each task.
+- **More than a chatbot:** Agent tools, web search, file reading, deep reasoning support, and multi-model comparison in one Android app.
+- **Your keys stay protected locally:** Provider and search API credentials are encrypted using Android Keystore AES-256-GCM.
 
 ---
 
 <a id="english-documentation"></a>
 ## 🇬🇧 English Documentation
-<A HREF='https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/'>
-RELEASE APK</A>
-<br>
-**HBA Persian AI Chat** (`com.hba.persianai.chat`) is a native Android multi-provider AI chatbot and extensible AI agent platform built with **Kotlin** and **Jetpack Compose (Material 3)**. Designed with a **Gold & Obsidian Black** brand identity (Light theme by default with Dark Obsidian & Gold mode), it provides complete **English & Persian (Farsi)** localization, intelligent **mixed RTL/LTR Bidi Markdown** rendering, **Projects & Chat Organization**, **multi-file & camera attachments**, **modular Web Search across 12 search modes/engines**, **Deep Reasoning mode**, **send-time Device Clock context**, real-time **SSE streaming**, **AI Agent tool calling**, **multi-model side-by-side comparison**, and **Android Keystore AES-256-GCM** secret management.
+<div align="center">
+
+[![Download APK](https://img.shields.io/badge/Download-Latest%20APK-D4AF37?style=for-the-badge&logo=android&logoColor=black)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest)
+[![All Releases](https://img.shields.io/badge/All-Releases-208BCE?style=for-the-badge&logo=github)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
+[![Setup Guides](https://img.shields.io/badge/Setup-Guides-7B61FF?style=for-the-badge&logo=readthedocs&logoColor=white)](#-guides--documentation)
+
+</div>
+
+**HBA Persian AI Chat** (`com.hba.persianai.chat`) is a native Android AI workspace and extensible AI Agent built with **Kotlin** and **Jetpack Compose (Material 3)**. It combines a Persian-first RTL experience with a complete English LTR interface, intelligent mixed-direction Markdown, multiple AI providers, web search, file and image attachments, deep-reasoning integrations, agent tools, and multi-model comparison.
+
+**Language and direction are handled intelligently:** Persian mode mirrors the app interface to RTL; English mode uses LTR. Inside messages, the renderer detects each text block and keeps Persian prose RTL while preserving English technical content, URLs, commands, numbers, and code in LTR. This prevents the common direction and punctuation problems found in mixed Persian-English conversations.
 
 > **Implementation Note:** Implemented natively in Kotlin + Jetpack Compose (`AGP 9.1.1`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`, Room SQLite v4, OkHttp SSE, Jetpack DataStore, Kotlin Coroutines & Flow). Automated GitHub Actions CI builds & tests are configured in `.github/workflows/android-apk.yml`.
 
@@ -167,11 +220,56 @@ gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
 ---
 
 <a id="persian-documentation"></a>
-<div dir="rtl">
+<div dir="rtl" align="right">
 
 ## 🇮🇷 مستندات فارسی (HBA Persian AI Chat)
 
-اپلیکیشن **چت هوش مصنوعی فارسی HBA** (`com.hba.persianai.chat`) یک کلاینت پیشرفته اندروید و پلتفرم عامل هوشمند (AI Agent) چندارائه‌دهنده است که با **Kotlin** و **Jetpack Compose (Material 3)** ساخته شده است. این برنامه با هویت بصری **طلایی و مشکی ابسیدین** (تم روشن به‌صورت پیش‌فرض و تم تیره در تنظیمات)، پشتیبانی کامل دوزبانه **فارسی و انگلیسی**، موتور هوشمند تشخیص جهت متن ترکیبی (**RTL/LTR Bidi Markdown**)، **مدیریت پروژه‌ها و گفتگوها**، **پیوست چندفایلی و دوربین**، **جستجوی وب ماژولار با ۱۲ حالت و موتور جستجو**، **حالت استدلال عمیق (Deep Reasoning)**، **ارسال زمان و تاریخ دستگاه**، استریم لحظه‌ای **SSE**، اجرای ابزارهای عامل هوشمند، مقایسه هم‌زمان چند مدل و رمزنگاری کلیدها در **Android Keystore AES-256-GCM** ارائه می‌شود.
+<div align="center">
+
+### دستیار هوشمند اندروید؛ فارسی‌محور، چندمدلی و مجهز به عامل هوشمند
+
+[![دانلود آخرین نسخه APK](https://img.shields.io/badge/دانلود-آخرین%20نسخه%20APK-D4AF37?style=for-the-badge&logo=android&logoColor=black)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest)
+[![همه نسخه‌ها](https://img.shields.io/badge/مشاهده-تمام%20نسخه‌ها-208BCE?style=for-the-badge&logo=github)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
+[![راهنمای راه‌اندازی](https://img.shields.io/badge/آموزش‌ها-راهنمای%20اتصال-7B61FF?style=for-the-badge)](#-راهنماها-و-مستندات)
+
+</div>
+
+**HBA Persian AI Chat** (`com.hba.persianai.chat`) یک محیط کار هوش مصنوعی و پلتفرم **AI Agent** برای اندروید است که با **Kotlin** و **Jetpack Compose** توسعه داده شده است. این برنامه علاوه بر پشتیبانی از ارائه‌دهندگان و مدل‌های متنوع هوش مصنوعی، تجربه‌ای فارسی‌محور، رابط کاربری دوزبانه، جستجوی وب، پیوست فایل و تصویر، ابزارهای عامل هوشمند و مقایسه هم‌زمان مدل‌ها را در یک محیط یکپارچه ارائه می‌کند.
+
+**پشتیبانی فارسی و انگلیسی فقط به ترجمه محدود نیست:** با انتخاب زبان فارسی، رابط کاربری به‌صورت کامل راست‌چین (RTL) می‌شود و در حالت انگلیسی، چیدمان چپ‌چین (LTR) خواهد بود. موتور هوشمند نمایش متن نیز جهت هر بخش را جداگانه تشخیص می‌دهد؛ بنابراین در یک جمله فارسی، عبارت‌های انگلیسی، لینک‌ها، آدرس‌های IP، دستورات فنی، اعداد و کدها به‌درستی چپ‌به‌راست نمایش داده می‌شوند و ترتیب علائم نگارشی به‌هم نمی‌ریزد.
+
+### 🚀 شروع سریع در سه مرحله
+
+| مرحله | شرح |
+|---|---|
+| **۱. دانلود** | آخرین فایل APK را از [صفحه انتشار نسخه‌ها در GitHub](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest) دریافت کنید. |
+| **۲. نصب** | فایل APK را روی اندروید نصب کنید. در صورت نمایش هشدار، مجوز نصب برنامه از منبع انتخاب‌شده را فعال کنید. |
+| **۳. اتصال هوش مصنوعی** | وارد **تنظیمات ← ارائه‌دهندگان (Providers)** شوید، کلید API را ثبت کنید، اتصال را آزمایش و مدل‌ها را دریافت کنید؛ سپس گفتگو را آغاز کنید. |
+
+> **نسخه گوگل‌پلی:** فایل AAB مخصوص انتشار در Google Play است؛ فایل APK قابل نصب مستقیم از بخش GitHub Releases دریافت می‌شود.
+
+### 📚 راهنماها و مستندات
+
+| راهنما | توضیحات |
+|---|---|
+| [اتصال OpenRouter به Nemotron رایگان](docs/OPENROUTER_NEMOTRON_SETUP.md) | آموزش تصویری/مرحله‌ای متنی به دو زبان فارسی و انگلیسی برای اتصال OpenRouter و انتخاب مدل رایگان Nemotron. |
+| [تنظیم ارائه‌دهندگان و جستجوی وب](docs/PROVIDER_SETUP.md) | راه‌اندازی ارائه‌دهندگان هوش مصنوعی، کلیدهای API، مدل‌ها و موتورهای جستجو. |
+| [معماری و یکپارچه‌سازی API](docs/ARCHITECTURE.md) | جزئیات فنی معماری و اتصال APIها. |
+| [راهنمای انتشار سیاست حریم خصوصی](docs/PRIVACY_POLICY_DEPLOYMENT.md) | راهنمای میزبانی و تنظیم صفحه حریم خصوصی برای Google Play. |
+| [سیاست حفظ حریم خصوصی](privacy-policy/index.html) | مشاهده سیاست عمومی حریم خصوصی برنامه. |
+
+### ✨ مزیت‌های اصلی برنامه
+
+- **تجربه فارسی‌محور:** رابط کاربری بومی فارسی، چینش راست‌به‌چپ و فونت مناسب برای خوانایی بهتر.
+- **رابط کاربری دوزبانه واقعی:** تغییر زبان فارسی و انگلیسی در لحظه؛ حالت فارسی RTL و حالت انگلیسی LTR.
+- **نمایش هوشمند متن ترکیبی:** تشخیص جهت هر پاراگراف و بخش؛ متن فارسی راست‌چین و عبارت‌های انگلیسی، لینک‌ها، IP، دستورات و کدها چپ‌چین باقی می‌مانند.
+- **آزادی انتخاب مدل:** اتصال به چندین سرویس‌دهنده، دریافت فهرست مدل‌ها و انتخاب مدل متناسب با هر کار.
+- **فراتر از یک چت‌بات:** عامل هوشمند، ابزارهای اجرایی، جستجوی وب، خواندن فایل، استدلال عمیق و مقایسه مدل‌ها.
+- **امنیت کلیدها:** رمزنگاری کلیدهای API در حافظه امن Android Keystore با AES-256-GCM.
+
+---
+
+
 
 > **نکته فنی:** برنامه به‌صورت بومی (Native Android) با Kotlin و Jetpack Compose (`AGP 9.1.1`، `compileSdk 36`، `minSdk 24`، پایگاه‌داده Room SQLite نسخه ۴، OkHttp SSE و Jetpack DataStore) پیاده‌سازی شده است و ساخت خودکار APK از طریق GitHub Actions در `.github/workflows/android-apk.yml` فعال است.
 

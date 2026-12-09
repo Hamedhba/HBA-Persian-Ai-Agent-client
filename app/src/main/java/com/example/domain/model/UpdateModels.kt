@@ -1,5 +1,7 @@
 package com.example.domain.model
 
+import com.example.BuildConfig
+import com.example.update.VersionComparator
 import java.io.File
 
 enum class DistributionChannel {
@@ -110,7 +112,11 @@ sealed interface ApkDownloadState {
 
 data class UpdateCheckState(
     val distributionChannel: DistributionChannel = DistributionChannel.GITHUB,
-    val installedVersion: InstalledAppVersion = InstalledAppVersion("1.0", 1L, "com.hba.persianai.chat"),
+    val installedVersion: InstalledAppVersion = InstalledAppVersion(
+        versionName = BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: "Unavailable",
+        versionCode = BuildConfig.VERSION_CODE.toLong(),
+        packageName = BuildConfig.APPLICATION_ID,
+    ),
     val status: UpdateAvailabilityStatus = UpdateAvailabilityStatus.IDLE,
     val latestRelease: GitHubReleaseInfo? = null,
     val lastCheckedAtMs: Long? = null,
@@ -120,6 +126,6 @@ data class UpdateCheckState(
     val shouldShowDialog: Boolean = false,
 ) {
     val latestVersionLabel: String?
-        get() = latestRelease?.tagName?.takeIf { it.isNotBlank() }
-            ?: latestRelease?.name?.takeIf { it.isNotBlank() }
+        get() = VersionComparator.normalizeVersionLabel(latestRelease?.tagName)
+            ?: VersionComparator.normalizeVersionLabel(latestRelease?.name)
 }

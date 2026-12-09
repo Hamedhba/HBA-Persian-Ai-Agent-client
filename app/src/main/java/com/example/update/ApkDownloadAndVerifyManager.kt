@@ -56,7 +56,7 @@ class AndroidApkArchiveInspector(private val context: Context) : ApkArchiveInspe
             publicSourceDir = apkFile.absolutePath
         }
 
-        val pkgName = pkgInfo.packageName?.takeIf { it.isNotBlank() } ?: return null
+        val pkgName = pkgInfo.packageName.takeIf { it.isNotBlank() } ?: return null
         val vName = pkgInfo.versionName?.takeIf { it.isNotBlank() } ?: ""
         val vCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
         val certs = InstalledAppInfoReader.extractCertSha256Set(pkgInfo)

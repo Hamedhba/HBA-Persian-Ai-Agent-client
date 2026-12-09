@@ -51,6 +51,7 @@ import com.example.localization.LocalUpdateStrings
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldHealthy
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.update.VersionComparator
 import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.TimeZone
@@ -136,7 +137,7 @@ fun UpdateNotificationDialog(
                             )
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Text(
-                                    text = "v${updateState.installedVersion.versionName} (${updateState.installedVersion.versionCode})",
+                                    text = "${updateState.installedVersion.versionName} (${updateState.installedVersion.versionCode})",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFamily),
                                     modifier = Modifier.testTag("update_dialog_installed_version"),
                                 )
@@ -155,7 +156,7 @@ fun UpdateNotificationDialog(
                                 )
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                     Text(
-                                        text = release.tagName,
+                                        text = VersionComparator.normalizeVersionLabel(release.tagName) ?: release.tagName,
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             fontFamily = JetBrainsMonoFamily,
                                             fontWeight = FontWeight.Bold,

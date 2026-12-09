@@ -73,14 +73,43 @@ class UpdateSystemTests {
 
     // --- 1. Semantic version comparison & no-update case ---
     @Test
-    fun `semantic version comparison handles multi-digit segments and pre-releases accurately`() {
+    fun `semantic version comparison handles multi-digit segments and 1_0_13 ordering accurately`() {
         assertTrue(VersionComparator.isRemoteNewer("1.9.0", 9L, "v1.10.0"))
+        assertTrue(VersionComparator.isRemoteNewer("1.0.9", 1000009L, "v1.0.13"))
+        assertTrue(VersionComparator.isRemoteNewer("1.0.12", 1000012L, "v1.0.13"))
+        assertTrue(VersionComparator.isRemoteNewer("1.0.13", 1000013L, "v1.0.14"))
+        assertFalse(VersionComparator.isRemoteNewer("1.0.13", 1000013L, "v1.0.13"))
+        assertFalse(VersionComparator.isRemoteNewer("1.0.13", 1000013L, "1.0.12"))
+        assertFalse(VersionComparator.isRemoteNewer("1.0.13", 1000013L, "1.0.9"))
         assertTrue(VersionComparator.isRemoteNewer("1.0", 1L, "v1.0.1"))
         assertTrue(VersionComparator.isRemoteNewer("1.2.0-beta.1", 12L, "v1.2.0"))
         assertFalse(VersionComparator.isRemoteNewer("1.10.0", 10L, "v1.9.9"))
         assertFalse(VersionComparator.isRemoteNewer("1.0", 1L, "v1.0.0"))
         assertFalse(VersionComparator.isRemoteNewer("1.2.0", 12L, "v1.2.0-rc.1"))
         assertTrue(VersionComparator.isRemoteNewer("1.0", 1L, "v1.0.0", remoteVersionCode = 2L))
+
+        assertEquals("1.0.13", VersionComparator.normalizeVersionLabel("v1.0.13"))
+        assertEquals("1.0.13", VersionComparator.normalizeVersionLabel("V1.0.13"))
+        assertEquals("1.0.13", VersionComparator.normalizeVersionLabel("1.0.13"))
+    }
+
+    @Test
+    fun `installed package metadata reads 1_0_13 from android PackageInfo and never falls back to 1 on null`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val installed = com.example.update.InstalledAppInfoReader.readInstalledVersion(context)
+        assertEquals("1.0.13", BuildConfig.VERSION_NAME)
+        assertEquals(1000013, BuildConfig.VERSION_CODE)
+        assertEquals("1.0.13", installed.versionName)
+        assertEquals(1000013L, installed.versionCode)
+        assertEquals("com.hba.persianai.chat", installed.packageName)
+
+        // When PackageInfo.versionName is null or blank, fallback must be explicit Unavailable, never "1"
+        val nullPkgInfo = android.content.pm.PackageInfo().apply {
+            packageName = "com.hba.persianai.chat"
+            versionName = null
+        }
+        val missing = com.example.update.InstalledAppInfoReader.extractInstalledVersion(nullPkgInfo, "com.hba.persianai.chat")
+        assertEquals("Unavailable", missing.versionName)
     }
 
     @Test
@@ -642,31 +671,30 @@ class UpdateSystemTests {
     }
 
     @Test
-    fun `settings about section shows installed latest status check button and github links`() {
-        val sampleRelease = GitHubReleaseInfo(
-            tagName = "v1.4.0",
-            name = "HBA Persian AI Agent v1.4.0",
-            body = "- Added automatic release verifier",
+    fun `settings about section shows 1_0_13 installed and normalized github version independently`() {
+        val release1013 = GitHubReleaseInfo(
+            tagName = "v1.0.13",
+            name = "HBA Persian AI Agent v1.0.13",
+            body = "- Version sync fix",
             publishedAt = "2026-12-08T10:30:00Z",
-            htmlUrl = "https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/tag/v1.4.0",
+            htmlUrl = "https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/tag/v1.0.13",
             selectedApkAsset = GitHubReleaseAsset(
                 id = 1L,
                 name = "app-release.apk",
-                downloadUrl = "https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/download/v1.4.0/app-release.apk",
+                downloadUrl = "https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/download/v1.0.13/app-release.apk",
                 sizeBytes = 12_582_912L,
             ),
         )
         val state = UpdateCheckState(
             distributionChannel = DistributionChannel.GITHUB,
-            installedVersion = InstalledAppVersion("1.3.0", 13L, "com.hba.persianai.chat"),
-            status = UpdateAvailabilityStatus.UPDATE_AVAILABLE,
-            latestRelease = sampleRelease,
+            installedVersion = InstalledAppVersion("1.0.13", 1000013L, "com.hba.persianai.chat"),
+            status = UpdateAvailabilityStatus.UP_TO_DATE,
+            latestRelease = release1013,
             lastCheckedAtMs = 1_733_650_000_000L,
             shouldShowDialog = false,
         )
 
         var checkUpdatesClicks = 0
-        var openUpdateClicks = 0
         composeRule.setContent {
             HbaPersianAiTheme(darkTheme = false, language = AppLanguage.ENGLISH) {
                 SettingsScreen(
@@ -683,7 +711,7 @@ class UpdateSystemTests {
                     onShowMessage = {},
                     updateState = state,
                     onCheckForUpdates = { checkUpdatesClicks++ },
-                    onOpenUpdateDialog = { openUpdateClicks++ },
+                    onOpenUpdateDialog = {},
                     onOpenGitHubRepo = {},
                     onOpenGitHubReleases = {},
                 )
@@ -691,17 +719,18 @@ class UpdateSystemTests {
         }
 
         composeRule.onNodeWithTag("settings_lazy_column").performScrollToIndex(6)
-        composeRule.onNodeWithTag("about_installed_version").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Application Version").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("about_installed_version").assertIsDisplayed()
+        composeRule.onNodeWithTag("about_installed_version_code").assertIsDisplayed()
         composeRule.onNodeWithTag("about_latest_version").assertIsDisplayed()
         composeRule.onNodeWithTag("about_update_status").assertIsDisplayed()
         composeRule.onNodeWithTag("about_last_check_time").assertIsDisplayed()
         composeRule.onNodeWithTag("about_distribution_channel").assertIsDisplayed()
+        assertEquals("1.0.13", state.latestVersionLabel)
         composeRule.onNodeWithTag("about_check_updates_button").performScrollTo().performClick()
-        composeRule.onNodeWithTag("about_open_update_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("about_github_repo_link").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("about_github_releases_link").performScrollTo().assertIsDisplayed()
         assertEquals(1, checkUpdatesClicks)
-        assertEquals(1, openUpdateClicks)
     }
 
     // --- Helpers ---

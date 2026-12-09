@@ -17,6 +17,17 @@ object VersionComparator {
         pattern = """[vV]?(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?"""
     )
 
+    fun normalizeVersionLabel(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val normalized = if (trimmed.startsWith("v", ignoreCase = true)) {
+            trimmed.substring(1).trim()
+        } else {
+            trimmed
+        }
+        return normalized.takeIf { it.isNotEmpty() }
+    }
+
     fun parseSemanticVersion(raw: String?): SemanticVersion? {
         val cleaned = raw?.trim().orEmpty()
         if (cleaned.isEmpty()) return null

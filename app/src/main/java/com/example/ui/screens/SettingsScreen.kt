@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.domain.model.AppSettings
 import com.example.domain.model.Conversation
 import com.example.domain.model.DistributionChannel
@@ -448,7 +449,10 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth().testTag("about_section_card"),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            val installedText = "v${updateState.installedVersion.versionName} (build ${updateState.installedVersion.versionCode})"
+                            val installedVersionName = updateState.installedVersion.versionName
+                                .trim()
+                                .ifEmpty { "Unavailable" }
+                            val installedCodeText = "${updateState.installedVersion.versionCode} (${BuildConfig.BUILD_TYPE})"
                             val latestGitHubText = updateState.latestVersionLabel
                                 ?: if (updateState.status == UpdateAvailabilityStatus.ERROR) "Unavailable" else "Not checked yet"
                             val statusText = when (updateState.status) {
@@ -477,9 +481,14 @@ fun SettingsScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     AboutVersionRow(
-                                        label = "Installed Version",
-                                        value = installedText,
+                                        label = "Application Version",
+                                        value = installedVersionName,
                                         tag = "about_installed_version",
+                                    )
+                                    AboutVersionRow(
+                                        label = "Build Code",
+                                        value = installedCodeText,
+                                        tag = "about_installed_version_code",
                                     )
                                     AboutVersionRow(
                                         label = "Latest GitHub Version",

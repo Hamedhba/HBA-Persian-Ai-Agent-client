@@ -16,25 +16,38 @@ import java.security.MessageDigest
  */
 object InstalledAppInfoReader {
 
+    const val UNAVAILABLE_VERSION_LABEL = "Unavailable"
+
     fun readInstalledVersion(context: Context): InstalledAppVersion {
         return runCatching {
             val pm = context.packageManager
             val pkgInfo = getPackageInfoCompat(pm, context.packageName, 0)
-            val vName = pkgInfo.versionName?.takeIf { it.isNotBlank() } ?: BuildConfig.VERSION_NAME
-            val vCode = PackageInfoCompat.getLongVersionCode(pkgInfo).takeIf { it > 0L }
-                ?: BuildConfig.VERSION_CODE.toLong()
-            InstalledAppVersion(
-                versionName = vName,
-                versionCode = vCode,
-                packageName = context.packageName,
-            )
+            extractInstalledVersion(pkgInfo, context.packageName)
         }.getOrElse {
             InstalledAppVersion(
-                versionName = BuildConfig.VERSION_NAME,
-                versionCode = BuildConfig.VERSION_CODE.toLong(),
+                versionName = BuildConfig.VERSION_NAME.trim().takeIf { it.isNotEmpty() }
+                    ?: UNAVAILABLE_VERSION_LABEL,
+                versionCode = BuildConfig.VERSION_CODE.toLong().coerceAtLeast(0L),
                 packageName = context.packageName,
             )
         }
+    }
+
+    fun extractInstalledVersion(pkgInfo: PackageInfo?, packageName: String): InstalledAppVersion {
+        if (pkgInfo == null) {
+            return InstalledAppVersion(
+                versionName = UNAVAILABLE_VERSION_LABEL,
+                versionCode = 0L,
+                packageName = packageName,
+            )
+        }
+        val vName = pkgInfo.versionName?.trim()?.takeIf { it.isNotEmpty() } ?: UNAVAILABLE_VERSION_LABEL
+        val vCode = PackageInfoCompat.getLongVersionCode(pkgInfo).coerceAtLeast(0L)
+        return InstalledAppVersion(
+            versionName = vName,
+            versionCode = vCode,
+            packageName = pkgInfo.packageName.takeIf { it.isNotBlank() } ?: packageName,
+        )
     }
 
     fun readInstalledSigningCertSha256Set(context: Context): Set<String> {

@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -7,6 +8,69 @@ plugins {
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
 }
+
+fun normalizeVersionTag(raw: String): String {
+  val trimmed = raw.trim()
+  return if (trimmed.startsWith("v", ignoreCase = true)) trimmed.substring(1).trim() else trimmed
+}
+
+fun computeMonotonicVersionCode(versionName: String): Int {
+  val match = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$""").matchEntire(versionName)
+    ?: throw GradleException(
+      "Invalid APP_VERSION_NAME '$versionName'. Expected semantic version like '1.0.13' (or tag 'v1.0.13')."
+    )
+  val major = match.groupValues[1].toLong()
+  val minor = match.groupValues[2].toLong()
+  val patch = match.groupValues[3].toLong()
+  require(minor in 0..999 && patch in 0..999) {
+    "Minor and patch version components must be in 0..999 for monotonic versionCode calculation."
+  }
+  val computed = major * 1_000_000L + minor * 1_000L + patch
+  require(computed in 2L..2_100_000_000L) {
+    "Computed versionCode ($computed) out of valid Android range."
+  }
+  return computed.toInt()
+}
+
+val versionPropsFile = rootProject.file("version.properties")
+if (!versionPropsFile.exists()) {
+  throw GradleException("Missing authoritative version file: ${versionPropsFile.absolutePath}")
+}
+val versionProps = Properties().apply {
+  versionPropsFile.inputStream().use { load(it) }
+}
+
+val baseVersionName = versionProps.getProperty("VERSION_NAME")
+  ?.let(::normalizeVersionTag)
+  ?.takeIf { it.isNotBlank() }
+  ?: throw GradleException("VERSION_NAME is missing in version.properties")
+val baseVersionCode = versionProps.getProperty("VERSION_CODE")
+  ?.trim()
+  ?.toIntOrNull()
+  ?.takeIf { it > 0 }
+  ?: throw GradleException("Valid positive VERSION_CODE is missing in version.properties")
+
+val ciVersionTagInput = providers.gradleProperty("APP_VERSION_NAME").orNull
+  ?: providers.gradleProperty("RELEASE_TAG").orNull
+  ?: System.getenv("APP_VERSION_NAME")
+  ?: System.getenv("RELEASE_TAG")
+
+val resolvedVersionName = ciVersionTagInput
+  ?.takeIf { it.isNotBlank() }
+  ?.let(::normalizeVersionTag)
+  ?: baseVersionName
+
+val ciVersionCodeInput = providers.gradleProperty("APP_VERSION_CODE").orNull
+  ?: System.getenv("APP_VERSION_CODE")
+
+val resolvedVersionCode = when {
+  !ciVersionCodeInput.isNullOrBlank() -> ciVersionCodeInput.trim().toIntOrNull()?.takeIf { it > 0 }
+    ?: throw GradleException("Invalid APP_VERSION_CODE '$ciVersionCodeInput'")
+  !ciVersionTagInput.isNullOrBlank() -> computeMonotonicVersionCode(resolvedVersionName)
+  else -> maxOf(baseVersionCode, computeMonotonicVersionCode(resolvedVersionName))
+}
+
+logger.lifecycle("HBA Build Version -> versionName=$resolvedVersionName, versionCode=$resolvedVersionCode")
 
 val requestedTasks = gradle.startParameter.taskNames.joinToString(" ").lowercase()
 val explicitDistributionChannel = providers.gradleProperty("DISTRIBUTION_CHANNEL").orNull
@@ -27,8 +91,8 @@ android {
     applicationId = "com.hba.persianai.chat"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"$resolvedDistributionChannel\"")
     buildConfigField("String", "GITHUB_OWNER", "\"Hamedhba\"")

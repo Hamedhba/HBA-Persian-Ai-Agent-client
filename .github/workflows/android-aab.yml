@@ -2,6 +2,11 @@ name: Android AAB
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Optional release version/tag, e.g. v1.0.13 or 1.0.13. Defaults to version.properties."
+        required: false
+        type: string
   push:
     branches:
       - main
@@ -25,6 +30,34 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Resolve versionName and versionCode
+        id: resolve_version
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          PROP_VERSION="$(grep -E '^VERSION_NAME=' version.properties | cut -d'=' -f2- | tr -d '[:space:]' | sed 's/^[vV]//')"
+          PROP_CODE="$(grep -E '^VERSION_CODE=' version.properties | cut -d'=' -f2- | tr -d '[:space:]')"
+          if [[ -n "$INPUT_TAG" ]]; then
+            VERSION_NAME="$(echo "$INPUT_TAG" | tr -d '[:space:]' | sed 's/^[vV]//')"
+          else
+            VERSION_NAME="$PROP_VERSION"
+          fi
+          if ! [[ "$VERSION_NAME" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            echo "ERROR: Invalid semantic version '$VERSION_NAME'"
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          COMPUTED_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          VERSION_CODE="$COMPUTED_CODE"
+          if [[ -n "$PROP_CODE" && "$PROP_CODE" =~ ^[0-9]+$ && "$PROP_CODE" -gt "$VERSION_CODE" ]]; then
+            VERSION_CODE="$PROP_CODE"
+          fi
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Resolved AAB versionName=$VERSION_NAME versionCode=$VERSION_CODE"
+
       - name: Restore release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -38,22 +71,40 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_VERSION_NAME: ${{ steps.resolve_version.outputs.VERSION_NAME }}
+          APP_VERSION_CODE: ${{ steps.resolve_version.outputs.VERSION_CODE }}
         run: |
           test -n "$STORE_PASSWORD" || { echo "Missing GitHub Secret: STORE_PASSWORD"; exit 1; }
           test -n "$KEY_PASSWORD" || { echo "Missing GitHub Secret: KEY_PASSWORD"; exit 1; }
-          ./gradlew --no-daemon :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
+          ./gradlew --no-daemon :app:bundleRelease \
+            -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY \
+            -PAPP_VERSION_NAME="$APP_VERSION_NAME" \
+            -PAPP_VERSION_CODE="$APP_VERSION_CODE"
 
       - name: Verify signed AAB & Google Play manifest compliance
+        env:
+          EXPECTED_VERSION_NAME: ${{ steps.resolve_version.outputs.VERSION_NAME }}
+          EXPECTED_VERSION_CODE: ${{ steps.resolve_version.outputs.VERSION_CODE }}
         run: |
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$AAB"
           jarsigner -verify -verbose -certs "$AAB" >/dev/null
           MERGED_MANIFEST="app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml"
-          if [ -f "$MERGED_MANIFEST" ] && grep -q "REQUEST_INSTALL_PACKAGES" "$MERGED_MANIFEST"; then
-            echo "ERROR: Google Play AAB build must NOT contain REQUEST_INSTALL_PACKAGES!"
-            exit 1
+          if [ -f "$MERGED_MANIFEST" ]; then
+            if grep -q "REQUEST_INSTALL_PACKAGES" "$MERGED_MANIFEST"; then
+              echo "ERROR: Google Play AAB build must NOT contain REQUEST_INSTALL_PACKAGES!"
+              exit 1
+            fi
+            grep -q "android:versionName=\"$EXPECTED_VERSION_NAME\"" "$MERGED_MANIFEST" || {
+              echo "ERROR: AAB manifest versionName does not match $EXPECTED_VERSION_NAME!"
+              exit 1
+            }
+            grep -q "android:versionCode=\"$EXPECTED_VERSION_CODE\"" "$MERGED_MANIFEST" || {
+              echo "ERROR: AAB manifest versionCode does not match $EXPECTED_VERSION_CODE!"
+              exit 1
+            }
           fi
-          echo "Signed AAB and Google Play manifest compliance verified successfully."
+          echo "Signed AAB ($EXPECTED_VERSION_NAME / $EXPECTED_VERSION_CODE) and Play compliance verified."
 
       - name: Upload signed AAB artifact
         uses: actions/upload-artifact@v4

@@ -77,7 +77,7 @@ class AppUpdateManager(
                 },
                 shouldShowDialog = channel == DistributionChannel.GITHUB &&
                     cachedNewer &&
-                    cachedRelease?.tagName != cache?.dismissedVersionTag,
+                    cachedRelease.tagName != cache.dismissedVersionTag,
             )
         }
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Optional release tag, for example v1.0.0. Leave empty to generate one."
+        description: "Optional release tag, e.g. v1.0.13 or 1.0.13. Defaults to version.properties."
         required: false
         type: string
   push:
@@ -32,6 +32,62 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Resolve release tag, versionName, and versionCode
+        id: resolve_version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          PROP_VERSION="$(grep -E '^VERSION_NAME=' version.properties | cut -d'=' -f2- | tr -d '[:space:]' | sed 's/^[vV]//')"
+          PROP_CODE="$(grep -E '^VERSION_CODE=' version.properties | cut -d'=' -f2- | tr -d '[:space:]')"
+          test -n "$PROP_VERSION" || { echo "Missing VERSION_NAME in version.properties"; exit 1; }
+
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            RAW_TAG="$GITHUB_REF_NAME"
+            VERSION_NAME="${RAW_TAG#[vV]}"
+            RELEASE_TAG="$RAW_TAG"
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_TAG" ]]; then
+            RAW_TAG="$(echo "$INPUT_TAG" | tr -d '[:space:]')"
+            VERSION_NAME="${RAW_TAG#[vV]}"
+            RELEASE_TAG="v${VERSION_NAME}"
+          else
+            VERSION_NAME="$PROP_VERSION"
+            RELEASE_TAG="v${VERSION_NAME}"
+            if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              MAJOR="$(echo "$PROP_VERSION" | cut -d'.' -f1)"
+              MINOR="$(echo "$PROP_VERSION" | cut -d'.' -f2)"
+              PATCH="$(echo "$PROP_VERSION" | cut -d'.' -f3 | cut -d'-' -f1)"
+              NEXT_PATCH=$((PATCH + 1))
+              if [[ "$GITHUB_RUN_NUMBER" -gt "$NEXT_PATCH" ]]; then
+                NEXT_PATCH="$GITHUB_RUN_NUMBER"
+              fi
+              VERSION_NAME="${MAJOR}.${MINOR}.${NEXT_PATCH}"
+              RELEASE_TAG="v${VERSION_NAME}"
+            fi
+          fi
+
+          if ! [[ "$VERSION_NAME" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            echo "ERROR: Invalid semantic version '$VERSION_NAME'"
+            exit 1
+          fi
+          MAJOR="${BASH_REMATCH[1]}"
+          MINOR="${BASH_REMATCH[2]}"
+          PATCH="${BASH_REMATCH[3]}"
+          COMPUTED_CODE=$((MAJOR * 1000000 + MINOR * 1000 + PATCH))
+          VERSION_CODE="$COMPUTED_CODE"
+          if [[ -n "$PROP_CODE" && "$PROP_CODE" =~ ^[0-9]+$ && "$PROP_CODE" -gt "$VERSION_CODE" ]]; then
+            VERSION_CODE="$PROP_CODE"
+          fi
+
+          echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "========================================="
+          echo "Resolved Release Tag : $RELEASE_TAG"
+          echo "Resolved versionName : $VERSION_NAME"
+          echo "Resolved versionCode : $VERSION_CODE"
+          echo "========================================="
+
       - name: Restore release signing key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -45,18 +101,43 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_VERSION_NAME: ${{ steps.resolve_version.outputs.VERSION_NAME }}
+          APP_VERSION_CODE: ${{ steps.resolve_version.outputs.VERSION_CODE }}
         run: |
           test -n "$STORE_PASSWORD" || { echo "Missing GitHub Secret: STORE_PASSWORD"; exit 1; }
           test -n "$KEY_PASSWORD" || { echo "Missing GitHub Secret: KEY_PASSWORD"; exit 1; }
-          ./gradlew --no-daemon :app:assembleRelease -PDISTRIBUTION_CHANNEL=GITHUB
+          ./gradlew --no-daemon :app:assembleRelease \
+            -PDISTRIBUTION_CHANNEL=GITHUB \
+            -PAPP_VERSION_NAME="$APP_VERSION_NAME" \
+            -PAPP_VERSION_CODE="$APP_VERSION_CODE"
 
-      - name: Verify signed release APK and generate SHA-256 checksum
+      - name: Verify signed release APK metadata, version, and SHA-256 checksum
+        env:
+          EXPECTED_VERSION_NAME: ${{ steps.resolve_version.outputs.VERSION_NAME }}
+          EXPECTED_VERSION_CODE: ${{ steps.resolve_version.outputs.VERSION_CODE }}
         run: |
           APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
+
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
+
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          test -n "$AAPT2"
+          BADGING="$("$AAPT2" dump badging "$APK")"
+          echo "$BADGING" | head -n 3
+
+          ACTUAL_PKG="$(echo "$BADGING" | sed -n "s/.*package: name='\([^']*\)'.*/\1/p" | head -n 1)"
+          ACTUAL_VER_CODE="$(echo "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n 1)"
+          ACTUAL_VER_NAME="$(echo "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
+
+          echo "Verified APK package=$ACTUAL_PKG versionName=$ACTUAL_VER_NAME versionCode=$ACTUAL_VER_CODE"
+          test "$ACTUAL_PKG" = "com.hba.persianai.chat" || { echo "ERROR: Unexpected package ID '$ACTUAL_PKG'"; exit 1; }
+          test "$ACTUAL_VER_NAME" = "$EXPECTED_VERSION_NAME" || { echo "ERROR: APK versionName '$ACTUAL_VER_NAME' != expected '$EXPECTED_VERSION_NAME'"; exit 1; }
+          test "$ACTUAL_VER_CODE" = "$EXPECTED_VERSION_CODE" || { echo "ERROR: APK versionCode '$ACTUAL_VER_CODE' != expected '$EXPECTED_VERSION_CODE'"; exit 1; }
+          test "$ACTUAL_VER_CODE" -gt 1 || { echo "ERROR: APK versionCode '$ACTUAL_VER_CODE' must be greater than 1"; exit 1; }
+
           sha256sum "$APK" > "${APK}.sha256"
           cat "${APK}.sha256"
 
@@ -70,8 +151,22 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Build debug APK
-        run: ./gradlew --no-daemon :app:assembleDebug -PDISTRIBUTION_CHANNEL=GITHUB
+      - name: Build and verify debug APK
+        env:
+          APP_VERSION_NAME: ${{ steps.resolve_version.outputs.VERSION_NAME }}
+          APP_VERSION_CODE: ${{ steps.resolve_version.outputs.VERSION_CODE }}
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug \
+            -PDISTRIBUTION_CHANNEL=GITHUB \
+            -PAPP_VERSION_NAME="$APP_VERSION_NAME" \
+            -PAPP_VERSION_CODE="$APP_VERSION_CODE"
+          DBG="app/build/outputs/apk/debug/app-debug.apk"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          DBG_BADGING="$("$AAPT2" dump badging "$DBG")"
+          DBG_VER_NAME="$(echo "$DBG_BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)"
+          DBG_VER_CODE="$(echo "$DBG_BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" | head -n 1)"
+          echo "Verified Debug APK versionName=$DBG_VER_NAME versionCode=$DBG_VER_CODE"
+          test "$DBG_VER_NAME" = "$APP_VERSION_NAME" || { echo "ERROR: Debug APK versionName '$DBG_VER_NAME' != '$APP_VERSION_NAME'"; exit 1; }
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
@@ -85,15 +180,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           GH_TOKEN: ${{ github.token }}
-          INPUT_TAG: ${{ inputs.release_tag }}
+          TAG: ${{ steps.resolve_version.outputs.RELEASE_TAG }}
+          VERSION_NAME: ${{ steps.resolve_version.outputs.VERSION_NAME }}
+          VERSION_CODE: ${{ steps.resolve_version.outputs.VERSION_CODE }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            TAG="$GITHUB_REF_NAME"
-          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "$INPUT_TAG" ]]; then
-            TAG="$INPUT_TAG"
-          else
-            TAG="v1.0.${GITHUB_RUN_NUMBER}"
-          fi
           SHA_VALUE="$(awk '{print $1}' app/build/outputs/apk/release/app-release.apk.sha256)"
           gh release create "$TAG" \
             app/build/outputs/apk/release/app-release.apk \
@@ -101,5 +191,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --title "HBA Persian AI Agent $TAG" \
             --notes "Signed release APK for direct GitHub distribution.
+          Version: $VERSION_NAME (versionCode $VERSION_CODE)
           SHA-256: $SHA_VALUE
-          Built and signature-verified by GitHub Actions."
+          Verified with aapt2 & apksigner by GitHub Actions."

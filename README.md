@@ -154,6 +154,7 @@ gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
 ```
 
 ### Additional Documentation
+- [OpenRouter + Free NVIDIA Nemotron Setup (English & فارسی)](docs/OPENROUTER_NEMOTRON_SETUP.md)
 - [Provider & Search Setup Guide](docs/PROVIDER_SETUP.md)
 - [Architecture & API Integration](docs/ARCHITECTURE.md)
 - [Privacy Policy Hosting & Google Play Setup](docs/PRIVACY_POLICY_DEPLOYMENT.md)
@@ -310,6 +311,7 @@ gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
 ```
 
 ### مستندات تکمیلی
+- [آموزش اتصال OpenRouter به مدل رایگان NVIDIA Nemotron (فارسی و انگلیسی)](docs/OPENROUTER_NEMOTRON_SETUP.md)
 - [راهنمای تنظیم ارائه‌دهندگان و موتورهای جستجو](docs/PROVIDER_SETUP.md)
 - [معماری و یکپارچه‌سازی API](docs/ARCHITECTURE.md)
 - [راهنمای انتشار صفحه حریم خصوصی در Google Play](docs/PRIVACY_POLICY_DEPLOYMENT.md)

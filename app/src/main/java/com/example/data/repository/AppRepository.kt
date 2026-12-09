@@ -29,12 +29,16 @@ import com.example.providers.ProviderFactory
 import com.example.providers.interfaces.TestConnectionResult
 import com.example.reasoning.ReasoningCapabilityManager
 import com.example.data.local.LocalDataManagementService
+import com.example.domain.model.BuiltInSearchEngineDefaults
 import com.example.domain.model.ContentReport
+import com.example.domain.model.EngineConnectivityTestResult
 import com.example.domain.model.LocalStorageSummary
 import com.example.domain.model.ReportCategory
 import com.example.domain.model.ReportSubmissionResult
+import com.example.domain.model.SearchEngineConfig
 import com.example.reporting.ContentReportService
 import com.example.routing.SmartProviderRouter
+import com.example.search.SearchEngineJsonCodec
 import com.example.search.SearchEngineSelector
 import com.example.search.SearchKeyStorage
 import com.example.search.WebSearchManager
@@ -84,6 +88,9 @@ class AppRepository(
     val contentReportsFlow: Flow<List<ContentReport>> =
         dao.observeContentReports().map { list -> list.map { it.toDomain() } }
 
+    val searchEnginesFlow: Flow<List<SearchEngineConfig>> =
+        dao.observeSearchEngines().map { list -> list.map { it.toDomain() } }
+
     val customToolsFlow: Flow<List<AgentToolDefinition>> =
         dao.observeCustomTools().map { list ->
             list.map {
@@ -107,6 +114,12 @@ class AppRepository(
         if (existingProviders.isEmpty()) {
             dao.upsertProviders(BuiltInProviders.defaultProviders().map { it.toEntity() })
             dao.upsertModels(BuiltInProviders.seedModelsForBuiltIns().map { it.toEntity() })
+        }
+        val existingEngines = dao.getSearchEnginesOnce()
+        val existingIds = existingEngines.map { it.id }.toSet()
+        val missingBuiltIns = BuiltInSearchEngineDefaults.defaultEngines().filter { it.id !in existingIds }
+        if (missingBuiltIns.isNotEmpty()) {
+            dao.upsertSearchEngines(missingBuiltIns.map { it.toEntity() })
         }
         val customTools = dao.getCustomToolsOnce().map {
             AgentToolDefinition(
@@ -425,6 +438,138 @@ class AppRepository(
         secureKeyStore.deleteApiKey(SearchKeyStorage.apiKeyId(engineId))
         if (engineId == SearchEngineId.GOOGLE_CSE) {
             secureKeyStore.deleteApiKey(SearchKeyStorage.GOOGLE_CSE_ID_KEY)
+        }
+    }
+
+    // --- Extensible Multi-Engine Search Management ---
+    suspend fun getSearchEnginesOnce(): List<SearchEngineConfig> =
+        dao.getSearchEnginesOnce().map { it.toDomain() }
+
+    suspend fun saveSearchEngineConfig(
+        config: SearchEngineConfig,
+        apiKey: String? = null,
+        secondaryId: String? = null,
+    ) {
+        val now = System.currentTimeMillis()
+        val finalConfig = config.copy(
+            createdAtMs = if (config.createdAtMs == 0L) now else config.createdAtMs,
+            updatedAtMs = now,
+        )
+        dao.upsertSearchEngine(finalConfig.toEntity())
+        if (finalConfig.isDefault) {
+            dao.setDefaultSearchEngine(finalConfig.id)
+        }
+        if (!apiKey.isNullOrBlank()) {
+            secureKeyStore.setApiKey(SearchKeyStorage.engineApiKeyId(finalConfig), apiKey.trim())
+        }
+        if (!secondaryId.isNullOrBlank() && finalConfig.requiresSecondaryId) {
+            secureKeyStore.setApiKey(SearchKeyStorage.GOOGLE_CSE_ID_KEY, secondaryId.trim())
+        }
+    }
+
+    suspend fun deleteCustomSearchEngine(engineId: String) {
+        val existing = dao.getSearchEngineById(engineId)?.toDomain() ?: return
+        if (existing.isBuiltIn) return
+        dao.deleteSearchEngineById(engineId)
+        secureKeyStore.deleteApiKey(SearchKeyStorage.engineApiKeyId(existing))
+    }
+
+    suspend fun setDefaultSearchEngineConfig(engineId: String) {
+        dao.setDefaultSearchEngine(engineId)
+    }
+
+    suspend fun toggleSearchEngineEnabled(engineId: String, enabled: Boolean) {
+        val existing = dao.getSearchEngineById(engineId)?.toDomain() ?: return
+        dao.upsertSearchEngine(existing.copy(isEnabled = enabled, updatedAtMs = System.currentTimeMillis()).toEntity())
+    }
+
+    suspend fun moveSearchEnginePriority(engineId: String, moveUp: Boolean) {
+        val list = dao.getSearchEnginesOnce().map { it.toDomain() }
+        val idx = list.indexOfFirst { it.id == engineId }
+        if (idx < 0) return
+        val targetIdx = if (moveUp) idx - 1 else idx + 1
+        if (targetIdx !in list.indices) return
+        val current = list[idx]
+        val neighbor = list[targetIdx]
+        val p1 = current.priority
+        val p2 = neighbor.priority
+        val newCurrentPriority = if (p1 == p2) (if (moveUp) p1 - 1 else p1 + 1) else p2
+        val newNeighborPriority = if (p1 == p2) p1 else p1
+        val now = System.currentTimeMillis()
+        dao.upsertSearchEngines(
+            listOf(
+                current.copy(priority = newCurrentPriority, updatedAtMs = now).toEntity(),
+                neighbor.copy(priority = newNeighborPriority, updatedAtMs = now).toEntity(),
+            )
+        )
+    }
+
+    suspend fun duplicateSearchEngine(source: SearchEngineConfig): SearchEngineConfig {
+        val now = System.currentTimeMillis()
+        val copy = source.copy(
+            id = "custom_${UUID.randomUUID().toString().take(8)}",
+            name = "${source.name} (Copy)",
+            isBuiltIn = false,
+            isDefault = false,
+            adapterKind = com.example.domain.model.SearchAdapterKind.CONFIGURABLE_CUSTOM,
+            legacyEngineId = null,
+            priority = source.priority + 1,
+            lastTestStatus = com.example.domain.model.SearchEngineTestStatus.UNTESTED,
+            lastTestHttpCode = null,
+            lastTestError = null,
+            lastTestedAtMs = null,
+            createdAtMs = now,
+            updatedAtMs = now,
+        )
+        dao.upsertSearchEngine(copy.toEntity())
+        return copy
+    }
+
+    suspend fun restoreBuiltInSearchEngines() {
+        dao.deleteBuiltInSearchEngines()
+        dao.upsertSearchEngines(BuiltInSearchEngineDefaults.defaultEngines().map { it.toEntity() })
+    }
+
+    suspend fun getMaskedSearchEngineKey(config: SearchEngineConfig): String {
+        val raw = webSearchManager.orchestrator.resolveApiKeyForEngine(config)
+        return ApiKeyMasker.mask(raw)
+    }
+
+    suspend fun deleteSearchEngineKey(config: SearchEngineConfig) {
+        secureKeyStore.deleteApiKey(SearchKeyStorage.engineApiKeyId(config))
+        config.legacyEngineId?.let { secureKeyStore.deleteApiKey(SearchKeyStorage.apiKeyId(it)) }
+        if (config.requiresSecondaryId) {
+            secureKeyStore.deleteApiKey(SearchKeyStorage.GOOGLE_CSE_ID_KEY)
+        }
+    }
+
+    suspend fun testSearchEngineConnectivity(config: SearchEngineConfig): EngineConnectivityTestResult {
+        val result = webSearchManager.orchestrator.testEngineConnectivity(config)
+        val updated = config.copy(
+            lastTestStatus = result.status,
+            lastTestHttpCode = result.httpCode,
+            lastTestError = result.errorMessage,
+            lastTestedAtMs = System.currentTimeMillis(),
+            updatedAtMs = System.currentTimeMillis(),
+        )
+        dao.upsertSearchEngine(updated.toEntity())
+        return result
+    }
+
+    suspend fun exportCustomSearchEnginesJson(): String {
+        val all = dao.getSearchEnginesOnce().map { it.toDomain() }
+        val customOnly = all.filter { !it.isBuiltIn }
+        val toExport = customOnly.ifEmpty { all }
+        return SearchEngineJsonCodec.exportEnginesToJson(toExport)
+    }
+
+    suspend fun importCustomSearchEnginesJson(rawJson: String): Result<Int> {
+        val parsed = SearchEngineJsonCodec.importEnginesFromJson(rawJson)
+        return parsed.map { imported ->
+            if (imported.isNotEmpty()) {
+                dao.upsertSearchEngines(imported.map { it.toEntity() })
+            }
+            imported.size
         }
     }
 

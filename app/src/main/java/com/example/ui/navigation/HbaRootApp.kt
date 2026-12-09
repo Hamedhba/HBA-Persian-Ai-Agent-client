@@ -142,6 +142,10 @@ fun HbaRootApp(viewModel: MainViewModel) {
     val webSearchEnabled by viewModel.webSearchEnabled.collectAsStateWithLifecycle()
     val selectedSearchEngine by viewModel.selectedSearchEngine.collectAsStateWithLifecycle()
     val searchEngineStatuses by viewModel.searchEngineStatuses.collectAsStateWithLifecycle()
+    val searchEngineUiStates by viewModel.searchEngineUiStates.collectAsStateWithLifecycle()
+    val testingSearchEngineId by viewModel.testingSearchEngineId.collectAsStateWithLifecycle()
+    val searchSelectionMode by viewModel.searchSelectionMode.collectAsStateWithLifecycle()
+    val selectedSearchEngineIds by viewModel.selectedSearchEngineIds.collectAsStateWithLifecycle()
     val isSearchingWeb by viewModel.isSearchingWeb.collectAsStateWithLifecycle()
     val searchActivityLabel by viewModel.searchActivityLabel.collectAsStateWithLifecycle()
     val deepReasoningEnabled by viewModel.deepReasoningEnabled.collectAsStateWithLifecycle()
@@ -272,6 +276,9 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 webSearchEnabled = webSearchEnabled,
                                 selectedSearchEngine = selectedSearchEngine,
                                 searchEngineStatuses = searchEngineStatuses,
+                                searchSelectionMode = searchSelectionMode,
+                                selectedSearchEngineIds = selectedSearchEngineIds,
+                                searchEngineUiStates = searchEngineUiStates,
                                 isSearchingWeb = isSearchingWeb,
                                 searchActivityLabel = searchActivityLabel,
                                 deepReasoningEnabled = deepReasoningEnabled,
@@ -280,6 +287,9 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 includeCurrentTime = includeCurrentTime,
                                 onToggleWebSearch = { viewModel.toggleWebSearch() },
                                 onSelectSearchEngine = { viewModel.selectSearchEngine(it) },
+                                onSelectMultiSearchMode = { mode, ids ->
+                                    viewModel.selectMultiSearchMode(mode, ids)
+                                },
                                 onOpenSearchSettings = {
                                     searchReturnDestination = AppDestination.CHAT
                                     currentDestination = AppDestination.SEARCH_SETTINGS
@@ -427,6 +437,32 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onDeleteSearchCredentials = { viewModel.deleteSearchCredentials(it) },
                                 onGetMaskedKey = { viewModel.getMaskedSearchApiKey(it) },
                                 onGetMaskedCseId = { viewModel.getMaskedGoogleCseId() },
+                                engineUiStates = searchEngineUiStates,
+                                testingEngineId = testingSearchEngineId,
+                                onUpdateGlobalPolicy = { timeout, retries, maxRes, lang ->
+                                    viewModel.updateGlobalSearchPolicy(
+                                        fallbackEnabled = settings.searchFallbackEnabled,
+                                        fetchPageContent = settings.fetchSearchPageContent,
+                                        timeoutSeconds = timeout,
+                                        maxRetries = retries,
+                                        maxResults = maxRes,
+                                        language = lang,
+                                    )
+                                },
+                                onSaveEngineConfig = { cfg, key, cx ->
+                                    viewModel.saveSearchEngineConfig(cfg, key, cx)
+                                },
+                                onDeleteCustomEngine = { viewModel.deleteCustomSearchEngine(it) },
+                                onToggleEngineEnabled = { id, en -> viewModel.toggleSearchEngineEnabled(id, en) },
+                                onSetDefaultEngineConfig = { viewModel.setDefaultSearchEngineConfig(it) },
+                                onMoveEnginePriority = { id, up -> viewModel.moveSearchEnginePriority(id, up) },
+                                onTestEngineConnectivity = { viewModel.testSearchEngineConnectivity(it) },
+                                onDuplicateEngine = { viewModel.duplicateSearchEngine(it) },
+                                onRestoreBuiltInDefaults = { viewModel.restoreBuiltInSearchEngines() },
+                                onGetMaskedEngineKey = { viewModel.getMaskedSearchEngineKey(it) },
+                                onDeleteEngineKey = { viewModel.deleteSearchEngineKey(it) },
+                                onExportEnginesJson = { viewModel.exportCustomSearchEnginesJson() },
+                                onImportEnginesJson = { viewModel.importCustomSearchEnginesJson(it) },
                             )
                             AppDestination.PRIVACY_POLICY -> PrivacyPolicyScreen(
                                 initialLanguage = settings.language,

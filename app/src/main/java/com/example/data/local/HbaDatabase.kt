@@ -18,8 +18,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AgentLogEntity::class,
         CustomToolEntity::class,
         ContentReportEntity::class,
+        SearchEngineEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class HbaDatabase : RoomDatabase() {
@@ -74,13 +75,63 @@ abstract class HbaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `search_engines` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `isBuiltIn` INTEGER NOT NULL,
+                        `adapterKind` TEXT NOT NULL,
+                        `legacyEngineId` TEXT,
+                        `baseUrl` TEXT NOT NULL,
+                        `searchUrlTemplate` TEXT NOT NULL,
+                        `httpMethod` TEXT NOT NULL,
+                        `queryParamName` TEXT NOT NULL,
+                        `customHeadersJson` TEXT NOT NULL,
+                        `requestBodyTemplate` TEXT NOT NULL,
+                        `authType` TEXT NOT NULL,
+                        `authHeaderName` TEXT NOT NULL,
+                        `authQueryParamName` TEXT NOT NULL,
+                        `requiresApiKey` INTEGER NOT NULL,
+                        `requiresSecondaryId` INTEGER NOT NULL,
+                        `responseFormat` TEXT NOT NULL,
+                        `resultsJsonPath` TEXT NOT NULL,
+                        `resultsHtmlSelector` TEXT NOT NULL,
+                        `titleField` TEXT NOT NULL,
+                        `urlField` TEXT NOT NULL,
+                        `snippetField` TEXT NOT NULL,
+                        `publishedDateField` TEXT NOT NULL,
+                        `isEnabled` INTEGER NOT NULL,
+                        `isDefault` INTEGER NOT NULL,
+                        `priority` INTEGER NOT NULL,
+                        `timeoutSeconds` INTEGER NOT NULL,
+                        `maxRetries` INTEGER NOT NULL,
+                        `maxResults` INTEGER NOT NULL,
+                        `languageCode` TEXT NOT NULL,
+                        `lastTestStatus` TEXT NOT NULL,
+                        `lastTestHttpCode` INTEGER,
+                        `lastTestError` TEXT,
+                        `lastTestedAtMs` INTEGER,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_engines_priority` ON `search_engines` (`priority`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_search_engines_isBuiltIn` ON `search_engines` (`isBuiltIn`)")
+            }
+        }
+
         fun create(context: Context): HbaDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 HbaDatabase::class.java,
                 "hba_persian_ai.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
 
         fun createInMemory(context: Context): HbaDatabase =

@@ -14,10 +14,12 @@ import com.example.domain.model.AgentSettings
 import com.example.domain.model.AppSettings
 import com.example.domain.model.RoutingStrategy
 import com.example.domain.model.SearchEngineId
+import com.example.domain.model.SearchSelectionMode
 import com.example.domain.model.ToolPermissionMode
 import com.example.localization.AppLanguage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import org.json.JSONObject
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "hba_settings")
@@ -47,6 +49,12 @@ class SettingsRepository(private val context: Context) {
         val SEARCH_FALLBACK_ENABLED = booleanPreferencesKey("search_fallback_enabled")
         val FETCH_SEARCH_PAGE_CONTENT = booleanPreferencesKey("fetch_search_page_content")
         val CUSTOM_SEARCH_URL = stringPreferencesKey("custom_search_url")
+        val SEARCH_SELECTION_MODE = stringPreferencesKey("search_selection_mode")
+        val SELECTED_SEARCH_ENGINE_IDS = stringPreferencesKey("selected_search_engine_ids")
+        val SEARCH_TIMEOUT_SECONDS = intPreferencesKey("search_timeout_seconds")
+        val SEARCH_MAX_RETRIES = intPreferencesKey("search_max_retries")
+        val SEARCH_MAX_RESULTS = intPreferencesKey("search_max_results")
+        val SEARCH_LANGUAGE = stringPreferencesKey("search_language")
         val AUTO_SELECT_REASONING_MODEL = booleanPreferencesKey("auto_select_reasoning_model")
         val ALWAYS_INCLUDE_CURRENT_TIME = booleanPreferencesKey("always_include_current_time")
         val REPORT_ENDPOINT_URL = stringPreferencesKey("report_endpoint_url")
@@ -91,6 +99,14 @@ class SettingsRepository(private val context: Context) {
             searchFallbackEnabled = prefs[Keys.SEARCH_FALLBACK_ENABLED] ?: true,
             fetchSearchPageContent = prefs[Keys.FETCH_SEARCH_PAGE_CONTENT] ?: true,
             customSearchUrl = prefs[Keys.CUSTOM_SEARCH_URL] ?: "",
+            searchSelectionMode = runCatching {
+                SearchSelectionMode.valueOf(prefs[Keys.SEARCH_SELECTION_MODE] ?: SearchSelectionMode.AUTO.name)
+            }.getOrDefault(SearchSelectionMode.AUTO),
+            selectedSearchEngineIds = decodeStringSet(prefs[Keys.SELECTED_SEARCH_ENGINE_IDS]),
+            searchTimeoutSeconds = prefs[Keys.SEARCH_TIMEOUT_SECONDS] ?: 18,
+            searchMaxRetries = prefs[Keys.SEARCH_MAX_RETRIES] ?: 1,
+            searchMaxResults = prefs[Keys.SEARCH_MAX_RESULTS] ?: 6,
+            searchLanguage = prefs[Keys.SEARCH_LANGUAGE] ?: "en",
             autoSelectReasoningModel = prefs[Keys.AUTO_SELECT_REASONING_MODEL] ?: false,
             alwaysIncludeCurrentTime = prefs[Keys.ALWAYS_INCLUDE_CURRENT_TIME] ?: false,
             reportEndpointUrl = prefs[Keys.REPORT_ENDPOINT_URL] ?: "",
@@ -157,6 +173,30 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateMultiEngineSearchSelection(
+        mode: SearchSelectionMode,
+        selectedEngineIds: Set<String>,
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.SEARCH_SELECTION_MODE] = mode.name
+            it[Keys.SELECTED_SEARCH_ENGINE_IDS] = JSONArray(selectedEngineIds.toList()).toString()
+        }
+    }
+
+    suspend fun updateGlobalSearchExecutionPolicy(
+        timeoutSeconds: Int,
+        maxRetries: Int,
+        maxResults: Int,
+        languageCode: String,
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.SEARCH_TIMEOUT_SECONDS] = timeoutSeconds.coerceIn(5, 60)
+            it[Keys.SEARCH_MAX_RETRIES] = maxRetries.coerceIn(0, 3)
+            it[Keys.SEARCH_MAX_RESULTS] = maxResults.coerceIn(1, 20)
+            it[Keys.SEARCH_LANGUAGE] = languageCode.trim().ifBlank { "en" }
+        }
+    }
+
     suspend fun updateAutoSelectReasoningModel(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.AUTO_SELECT_REASONING_MODEL] = enabled }
     }
@@ -219,5 +259,18 @@ class SettingsRepository(private val context: Context) {
             }
             result
         }.getOrDefault(emptyMap())
+    }
+
+    private fun decodeStringSet(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val value = arr.optString(i).trim()
+                    if (value.isNotEmpty()) add(value)
+                }
+            }
+        }.getOrDefault(emptySet())
     }
 }

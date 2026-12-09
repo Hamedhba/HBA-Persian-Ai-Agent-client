@@ -164,6 +164,11 @@ data class WebSearchMetadata(
     val isProviderNative: Boolean = false,
     val errorMessage: String? = null,
     val timestampMs: Long = System.currentTimeMillis(),
+    val selectionMode: SearchSelectionMode = SearchSelectionMode.AUTO,
+    val enginesAttempted: List<String> = emptyList(),
+    val enginesSucceeded: List<String> = emptyList(),
+    val engineErrors: Map<String, String> = emptyMap(),
+    val deduplicatedCount: Int = 0,
 )
 
 enum class ReasoningEffort(val apiValue: String) {
@@ -311,6 +316,12 @@ data class AppSettings(
     val searchFallbackEnabled: Boolean = true,
     val fetchSearchPageContent: Boolean = true,
     val customSearchUrl: String = "",
+    val searchSelectionMode: SearchSelectionMode = SearchSelectionMode.AUTO,
+    val selectedSearchEngineIds: Set<String> = emptySet(),
+    val searchTimeoutSeconds: Int = 18,
+    val searchMaxRetries: Int = 1,
+    val searchMaxResults: Int = 6,
+    val searchLanguage: String = "en",
     val autoSelectReasoningModel: Boolean = false,
     val alwaysIncludeCurrentTime: Boolean = false,
     val reportEndpointUrl: String = "",

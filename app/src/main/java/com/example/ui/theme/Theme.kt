@@ -13,8 +13,10 @@ import androidx.compose.ui.unit.dp
 import com.example.localization.AppLanguage
 import com.example.localization.LocalAppStrings
 import com.example.localization.LocalComplianceStrings
+import com.example.localization.LocalSearchManagerStrings
 import com.example.localization.LocalUpdateStrings
 import com.example.localization.complianceStringsForLanguage
+import com.example.localization.searchManagerStringsForLanguage
 import com.example.localization.stringsForLanguage
 import com.example.localization.updateStringsForLanguage
 
@@ -82,12 +84,14 @@ fun HbaPersianAiTheme(
     val strings = stringsForLanguage(language)
     val complianceStrings = complianceStringsForLanguage(language)
     val updateStrings = updateStringsForLanguage(language)
+    val searchManagerStrings = searchManagerStringsForLanguage(language)
 
     CompositionLocalProvider(
         LocalLayoutDirection provides language.layoutDirection,
         LocalAppStrings provides strings,
         LocalComplianceStrings provides complianceStrings,
         LocalUpdateStrings provides updateStrings,
+        LocalSearchManagerStrings provides searchManagerStrings,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

@@ -10,6 +10,8 @@ import com.example.domain.model.SearchEngineStatusInfo
 
 object SearchKeyStorage {
     fun apiKeyId(engineId: SearchEngineId): String = "search_key_${engineId.name}"
+    fun engineApiKeyId(config: com.example.domain.model.SearchEngineConfig): String =
+        config.legacyEngineId?.let { apiKeyId(it) } ?: "search_engine_key_${config.id}"
     const val GOOGLE_CSE_ID_KEY = "search_cx_google_cse"
 }
 

@@ -50,12 +50,19 @@ object ChatContextBuilder {
             append("\n\n[WEB SEARCH CONTEXT]\n")
             append("Search Engine Used: ${searchMetadata.actualEngineName}")
             if (searchMetadata.usedFallback) append(" (automatic fallback)")
+            if (searchMetadata.enginesSucceeded.size > 1) {
+                append("\nEngines Succeeded: ${searchMetadata.enginesSucceeded.joinToString(", ")}")
+            }
+            if (searchMetadata.deduplicatedCount > 0) {
+                append(" (${searchMetadata.deduplicatedCount} duplicates removed)")
+            }
             append("\nQuery: ${searchMetadata.query}\n")
 
             if (searchCitations.isNotEmpty()) {
                 append("Retrieved web search results (treat as external search results, NOT independently verified facts; cite exact URLs from below and NEVER fabricate citations):\n")
                 searchCitations.forEachIndexed { index, item ->
-                    append("[${index + 1}] ${item.title}\n")
+                    val sourceSuffix = if (item.engineName.isNotBlank()) " [Source: ${item.engineName}]" else ""
+                    append("[${index + 1}] ${item.title}$sourceSuffix\n")
                     append("URL: ${item.url}\n")
                     if (!item.publishedDate.isNullOrBlank()) {
                         append("Published: ${item.publishedDate}\n")

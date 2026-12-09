@@ -36,7 +36,7 @@ object PageContentFetcher {
         client: OkHttpClient = fetchClient,
         maxChars: Int = 2_400,
     ): String? = withContext(Dispatchers.IO) {
-        if (!UrlValidator.isValidEndpointUrl(url)) return@withContext null
+        if (!com.example.search.security.SearchUrlSecurityValidator.isSafeResultUrl(url)) return@withContext null
         runCatching {
             val req = Request.Builder()
                 .url(url)

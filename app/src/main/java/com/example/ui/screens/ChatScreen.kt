@@ -72,6 +72,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -130,9 +131,12 @@ import com.example.domain.model.ReasoningEffort
 import com.example.domain.model.SearchEngineAvailability
 import com.example.domain.model.SearchEngineId
 import com.example.domain.model.SearchEngineStatusInfo
+import com.example.domain.model.SearchEngineUiState
+import com.example.domain.model.SearchSelectionMode
 import com.example.domain.model.ToolExecutionStatus
 import com.example.localization.BidiTextProcessor
 import com.example.localization.LocalAppStrings
+import com.example.localization.LocalSearchManagerStrings
 import com.example.reasoning.ReasoningCapabilityInfo
 import com.example.ui.PendingToolApproval
 import com.example.ui.components.BidiMarkdownView
@@ -181,6 +185,9 @@ fun ChatScreen(
     webSearchEnabled: Boolean = false,
     selectedSearchEngine: SearchEngineId = SearchEngineId.AUTOMATIC,
     searchEngineStatuses: List<SearchEngineStatusInfo> = emptyList(),
+    searchSelectionMode: SearchSelectionMode = SearchSelectionMode.AUTO,
+    selectedSearchEngineIds: Set<String> = emptySet(),
+    searchEngineUiStates: List<SearchEngineUiState> = emptyList(),
     isSearchingWeb: Boolean = false,
     searchActivityLabel: String? = null,
     deepReasoningEnabled: Boolean = false,
@@ -189,6 +196,7 @@ fun ChatScreen(
     includeCurrentTime: Boolean = false,
     onToggleWebSearch: () -> Unit = {},
     onSelectSearchEngine: (SearchEngineId) -> Unit = {},
+    onSelectMultiSearchMode: (SearchSelectionMode, Set<String>) -> Unit = { _, _ -> },
     onOpenSearchSettings: () -> Unit = {},
     onToggleDeepReasoning: () -> Unit = {},
     onSetReasoningEffort: (ReasoningEffort) -> Unit = {},
@@ -200,6 +208,7 @@ fun ChatScreen(
     onResetReportDialog: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
+    val sStrings = LocalSearchManagerStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -643,6 +652,29 @@ fun ChatScreen(
                 }
 
                 // Compact Composer Controls Strip: Web Search + Engine, Deep Reasoning + Effort, Current Time
+                val engineShort = remember(
+                    searchEngineUiStates,
+                    searchSelectionMode,
+                    selectedSearchEngineIds,
+                    selectedSearchEngine,
+                    strings,
+                    sStrings,
+                ) {
+                    if (searchEngineUiStates.isNotEmpty()) {
+                        when (searchSelectionMode) {
+                            SearchSelectionMode.AUTO -> strings.searchAutomatic
+                            SearchSelectionMode.ALL_ENGINES -> sStrings.searchModeAllEngines
+                            SearchSelectionMode.SINGLE -> searchEngineUiStates
+                                .firstOrNull { it.config.id in selectedSearchEngineIds }
+                                ?.config
+                                ?.name
+                                ?: if (selectedSearchEngine == SearchEngineId.AUTOMATIC) strings.searchAutomatic else selectedSearchEngine.displayName
+                            SearchSelectionMode.MULTI_SELECT -> "${selectedSearchEngineIds.size} ${sStrings.enginesSelectedCount}"
+                        }
+                    } else {
+                        if (selectedSearchEngine == SearchEngineId.AUTOMATIC) strings.searchAutomatic else selectedSearchEngine.displayName
+                    }
+                }
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -659,14 +691,10 @@ fun ChatScreen(
                                 Icon(Icons.Outlined.Public, contentDescription = strings.webSearch, modifier = Modifier.size(16.dp))
                             },
                             label = {
-                                val engineShort = if (selectedSearchEngine == SearchEngineId.AUTOMATIC) {
-                                    strings.searchAutomatic
-                                } else {
-                                    selectedSearchEngine.displayName
-                                }
                                 Text(
                                     text = if (webSearchEnabled) "${strings.webSearch}: $engineShort" else strings.webSearch,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -685,8 +713,9 @@ fun ChatScreen(
                             },
                             label = {
                                 Text(
-                                    text = if (selectedSearchEngine == SearchEngineId.AUTOMATIC) strings.searchAutomatic else selectedSearchEngine.displayName,
+                                    text = engineShort,
                                     maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             trailingIcon = {
@@ -882,17 +911,8 @@ fun ChatScreen(
         }
     }
 
-    // Search Engine Selector Bottom Sheet
+    // Search Engine Selector Bottom Sheet (Multi-Engine & Legacy Fallback)
     if (showSearchEnginePicker) {
-        val displayStatuses = searchEngineStatuses.ifEmpty {
-            SearchEngineId.entries.map {
-                SearchEngineStatusInfo(
-                    engineId = it,
-                    availability = if (it.requiresApiKey) SearchEngineAvailability.REQUIRES_CREDENTIALS else SearchEngineAvailability.READY,
-                    statusDetail = if (it.requiresApiKey) strings.searchStatusKeyRequired else strings.searchStatusReady,
-                )
-            }
-        }
         ModalBottomSheet(onDismissRequest = { showSearchEnginePicker = false }) {
             Column(
                 modifier = Modifier
@@ -915,71 +935,258 @@ fun ChatScreen(
                     ) {
                         Icon(Icons.Outlined.Settings, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(strings.navSettings)
+                        Text(sStrings.manageSearchEnginesTitle)
                     }
                 }
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 200.dp, max = 440.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(displayStatuses, key = { it.engineId.name }) { st ->
-                        val isSelected = selectedSearchEngine == st.engineId
-                        val statusColor = when (st.availability) {
-                            SearchEngineAvailability.READY -> EmeraldHealthy
-                            SearchEngineAvailability.REQUIRES_CREDENTIALS -> AmberWarning
-                            SearchEngineAvailability.UNAVAILABLE -> MaterialTheme.colorScheme.error
+
+                if (searchEngineUiStates.isNotEmpty()) {
+                    var draftMode by remember(showSearchEnginePicker, searchSelectionMode) {
+                        mutableStateOf(searchSelectionMode)
+                    }
+                    var draftMultiIds by remember(showSearchEnginePicker, selectedSearchEngineIds) {
+                        mutableStateOf(selectedSearchEngineIds)
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = draftMode == SearchSelectionMode.AUTO,
+                                onClick = {
+                                    onSelectMultiSearchMode(SearchSelectionMode.AUTO, emptySet())
+                                    onSelectSearchEngine(SearchEngineId.AUTOMATIC)
+                                    showSearchEnginePicker = false
+                                },
+                                label = { Text(strings.searchAutomatic, maxLines = 1) },
+                                modifier = Modifier.testTag("search_mode_chip_AUTO"),
+                            )
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 52.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                    shape = RoundedCornerShape(12.dp),
-                                )
-                                .background(
-                                    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                                    else MaterialTheme.colorScheme.surface
-                                )
-                                .clickable {
-                                    onSelectSearchEngine(st.engineId)
+                        item {
+                            FilterChip(
+                                selected = draftMode == SearchSelectionMode.ALL_ENGINES,
+                                onClick = {
+                                    onSelectMultiSearchMode(SearchSelectionMode.ALL_ENGINES, emptySet())
+                                    showSearchEnginePicker = false
+                                },
+                                label = { Text(sStrings.searchModeAllEngines, maxLines = 1) },
+                                modifier = Modifier.testTag("search_mode_chip_ALL_ENGINES"),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = draftMode == SearchSelectionMode.SINGLE,
+                                onClick = { draftMode = SearchSelectionMode.SINGLE },
+                                label = { Text(sStrings.searchModeSingle, maxLines = 1) },
+                                modifier = Modifier.testTag("search_mode_chip_SINGLE"),
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = draftMode == SearchSelectionMode.MULTI_SELECT,
+                                onClick = { draftMode = SearchSelectionMode.MULTI_SELECT },
+                                label = { Text(sStrings.searchModeMultiSelect, maxLines = 1) },
+                                modifier = Modifier.testTag("search_mode_chip_MULTI_SELECT"),
+                            )
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 200.dp, max = 380.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(searchEngineUiStates, key = { it.config.id }) { item ->
+                            val cfg = item.config
+                            val isSelected = when (draftMode) {
+                                SearchSelectionMode.MULTI_SELECT -> cfg.id in draftMultiIds
+                                SearchSelectionMode.SINGLE -> cfg.id in selectedSearchEngineIds
+                                SearchSelectionMode.ALL_ENGINES -> item.availability == SearchEngineAvailability.READY
+                                SearchSelectionMode.AUTO -> cfg.isDefault
+                            }
+                            val statusColor = when (item.availability) {
+                                SearchEngineAvailability.READY -> EmeraldHealthy
+                                SearchEngineAvailability.REQUIRES_CREDENTIALS -> AmberWarning
+                                SearchEngineAvailability.UNAVAILABLE -> MaterialTheme.colorScheme.error
+                            }
+                            val tagSuffix = cfg.legacyEngineId?.name ?: cfg.id
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                        else MaterialTheme.colorScheme.surface
+                                    )
+                                    .clickable {
+                                        if (draftMode == SearchSelectionMode.MULTI_SELECT) {
+                                            draftMultiIds = if (cfg.id in draftMultiIds) {
+                                                draftMultiIds - cfg.id
+                                            } else {
+                                                draftMultiIds + cfg.id
+                                            }
+                                        } else {
+                                            onSelectMultiSearchMode(SearchSelectionMode.SINGLE, setOf(cfg.id))
+                                            cfg.legacyEngineId?.let(onSelectSearchEngine)
+                                            showSearchEnginePicker = false
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("search_engine_option_$tagSuffix"),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (draftMode == SearchSelectionMode.MULTI_SELECT) {
+                                    Checkbox(
+                                        checked = cfg.id in draftMultiIds,
+                                        onCheckedChange = { checked ->
+                                            draftMultiIds = if (checked) draftMultiIds + cfg.id else draftMultiIds - cfg.id
+                                        },
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = cfg.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        )
+                                        if (!cfg.isBuiltIn) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                            ) {
+                                                Text(
+                                                    text = "Custom",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = item.statusDetail,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = statusColor.copy(alpha = 0.14f),
+                                ) {
+                                    val statusLbl = when (item.availability) {
+                                        SearchEngineAvailability.READY -> strings.searchStatusReady
+                                        SearchEngineAvailability.REQUIRES_CREDENTIALS -> strings.searchStatusKeyRequired
+                                        SearchEngineAvailability.UNAVAILABLE -> strings.searchStatusUnavailable
+                                    }
+                                    Text(
+                                        text = statusLbl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = statusColor,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (draftMode == SearchSelectionMode.MULTI_SELECT) {
+                        Button(
+                            onClick = {
+                                if (draftMultiIds.isNotEmpty()) {
+                                    onSelectMultiSearchMode(SearchSelectionMode.MULTI_SELECT, draftMultiIds)
                                     showSearchEnginePicker = false
                                 }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .testTag("search_engine_option_${st.engineId.name}"),
-                            verticalAlignment = Alignment.CenterVertically,
+                            },
+                            enabled = draftMultiIds.isNotEmpty(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("apply_multi_search_button"),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (st.engineId == SearchEngineId.AUTOMATIC) strings.searchAutomatic else st.engineId.displayName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                )
-                                Text(
-                                    text = st.statusDetail,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                            Text("${sStrings.applyMultiSelection} (${draftMultiIds.size})")
+                        }
+                    }
+                } else {
+                    val displayStatuses = searchEngineStatuses.ifEmpty {
+                        SearchEngineId.entries.map {
+                            SearchEngineStatusInfo(
+                                engineId = it,
+                                availability = if (it.requiresApiKey) SearchEngineAvailability.REQUIRES_CREDENTIALS else SearchEngineAvailability.READY,
+                                statusDetail = if (it.requiresApiKey) strings.searchStatusKeyRequired else strings.searchStatusReady,
+                            )
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 200.dp, max = 440.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(displayStatuses, key = { it.engineId.name }) { st ->
+                            val isSelected = selectedSearchEngine == st.engineId
+                            val statusColor = when (st.availability) {
+                                SearchEngineAvailability.READY -> EmeraldHealthy
+                                SearchEngineAvailability.REQUIRES_CREDENTIALS -> AmberWarning
+                                SearchEngineAvailability.UNAVAILABLE -> MaterialTheme.colorScheme.error
                             }
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = statusColor.copy(alpha = 0.14f),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                                        else MaterialTheme.colorScheme.surface
+                                    )
+                                    .clickable {
+                                        onSelectSearchEngine(st.engineId)
+                                        showSearchEnginePicker = false
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    .testTag("search_engine_option_${st.engineId.name}"),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val statusLbl = when (st.availability) {
-                                    SearchEngineAvailability.READY -> strings.searchStatusReady
-                                    SearchEngineAvailability.REQUIRES_CREDENTIALS -> strings.searchStatusKeyRequired
-                                    SearchEngineAvailability.UNAVAILABLE -> strings.searchStatusUnavailable
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (st.engineId == SearchEngineId.AUTOMATIC) strings.searchAutomatic else st.engineId.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = st.statusDetail,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
-                                Text(
-                                    text = statusLbl,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = statusColor,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = statusColor.copy(alpha = 0.14f),
+                                ) {
+                                    val statusLbl = when (st.availability) {
+                                        SearchEngineAvailability.READY -> strings.searchStatusReady
+                                        SearchEngineAvailability.REQUIRES_CREDENTIALS -> strings.searchStatusKeyRequired
+                                        SearchEngineAvailability.UNAVAILABLE -> strings.searchStatusUnavailable
+                                    }
+                                    Text(
+                                        text = statusLbl,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = statusColor,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1697,7 +1904,7 @@ private fun ChatMessageBubble(
                                                 },
                                         ) {
                                             Column(modifier = Modifier.padding(8.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Text(
                                                         text = "[${idx + 1}] ${cit.title}",
                                                         style = MaterialTheme.typography.labelMedium,
@@ -1706,6 +1913,19 @@ private fun ChatMessageBubble(
                                                         overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f),
                                                     )
+                                                    if (cit.engineName.isNotBlank()) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                                        ) {
+                                                            Text(
+                                                                text = cit.engineName,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                            )
+                                                        }
+                                                    }
                                                     Icon(
                                                         Icons.AutoMirrored.Outlined.OpenInNew,
                                                         contentDescription = strings.openInBrowser,

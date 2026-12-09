@@ -22,7 +22,15 @@ import com.example.domain.model.ProviderHealthStatus
 import com.example.domain.model.ReasoningEffort
 import com.example.domain.model.ReasoningMetadata
 import com.example.domain.model.ReasoningSupportLevel
+import com.example.domain.model.SearchAdapterKind
+import com.example.domain.model.SearchAuthType
 import com.example.domain.model.SearchCitation
+import com.example.domain.model.SearchEngineConfig
+import com.example.domain.model.SearchEngineId
+import com.example.domain.model.SearchEngineTestStatus
+import com.example.domain.model.SearchHttpMethod
+import com.example.domain.model.SearchResponseFormat
+import com.example.domain.model.SearchSelectionMode
 import com.example.domain.model.ToolExecutionRecord
 import com.example.domain.model.ToolExecutionStatus
 import com.example.domain.model.UsageMetrics
@@ -178,6 +186,46 @@ data class ContentReportEntity(
     val submissionStatus: String,
     val endpointUsed: String?,
     val errorMessage: String?,
+)
+
+@Entity(tableName = "search_engines", indices = [Index("priority"), Index("isBuiltIn")])
+data class SearchEngineEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val isBuiltIn: Boolean,
+    val adapterKind: String,
+    val legacyEngineId: String?,
+    val baseUrl: String,
+    val searchUrlTemplate: String,
+    val httpMethod: String,
+    val queryParamName: String,
+    val customHeadersJson: String,
+    val requestBodyTemplate: String,
+    val authType: String,
+    val authHeaderName: String,
+    val authQueryParamName: String,
+    val requiresApiKey: Boolean,
+    val requiresSecondaryId: Boolean,
+    val responseFormat: String,
+    val resultsJsonPath: String,
+    val resultsHtmlSelector: String,
+    val titleField: String,
+    val urlField: String,
+    val snippetField: String,
+    val publishedDateField: String,
+    val isEnabled: Boolean,
+    val isDefault: Boolean,
+    val priority: Int,
+    val timeoutSeconds: Int,
+    val maxRetries: Int,
+    val maxResults: Int,
+    val languageCode: String,
+    val lastTestStatus: String,
+    val lastTestHttpCode: Int?,
+    val lastTestError: String?,
+    val lastTestedAtMs: Long?,
+    val createdAtMs: Long,
+    val updatedAtMs: Long,
 )
 
 object EntityMappers {
@@ -423,6 +471,86 @@ object EntityMappers {
         errorMessage = errorMessage,
     )
 
+    fun SearchEngineEntity.toDomain() = SearchEngineConfig(
+        id = id,
+        name = name,
+        isBuiltIn = isBuiltIn,
+        adapterKind = runCatching { SearchAdapterKind.valueOf(adapterKind) }
+            .getOrDefault(SearchAdapterKind.CONFIGURABLE_CUSTOM),
+        legacyEngineId = legacyEngineId?.let { raw -> runCatching { SearchEngineId.valueOf(raw) }.getOrNull() },
+        baseUrl = baseUrl,
+        searchUrlTemplate = searchUrlTemplate,
+        httpMethod = runCatching { SearchHttpMethod.valueOf(httpMethod) }.getOrDefault(SearchHttpMethod.GET),
+        queryParamName = queryParamName,
+        customHeadersJson = customHeadersJson,
+        requestBodyTemplate = requestBodyTemplate,
+        authType = runCatching { SearchAuthType.valueOf(authType) }.getOrDefault(SearchAuthType.NONE),
+        authHeaderName = authHeaderName,
+        authQueryParamName = authQueryParamName,
+        requiresApiKey = requiresApiKey,
+        requiresSecondaryId = requiresSecondaryId,
+        responseFormat = runCatching { SearchResponseFormat.valueOf(responseFormat) }.getOrDefault(SearchResponseFormat.JSON),
+        resultsJsonPath = resultsJsonPath,
+        resultsHtmlSelector = resultsHtmlSelector,
+        titleField = titleField,
+        urlField = urlField,
+        snippetField = snippetField,
+        publishedDateField = publishedDateField,
+        isEnabled = isEnabled,
+        isDefault = isDefault,
+        priority = priority,
+        timeoutSeconds = timeoutSeconds,
+        maxRetries = maxRetries,
+        maxResults = maxResults,
+        languageCode = languageCode,
+        lastTestStatus = runCatching { SearchEngineTestStatus.valueOf(lastTestStatus) }
+            .getOrDefault(SearchEngineTestStatus.UNTESTED),
+        lastTestHttpCode = lastTestHttpCode,
+        lastTestError = lastTestError,
+        lastTestedAtMs = lastTestedAtMs,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+    )
+
+    fun SearchEngineConfig.toEntity() = SearchEngineEntity(
+        id = id,
+        name = name,
+        isBuiltIn = isBuiltIn,
+        adapterKind = adapterKind.name,
+        legacyEngineId = legacyEngineId?.name,
+        baseUrl = baseUrl,
+        searchUrlTemplate = searchUrlTemplate,
+        httpMethod = httpMethod.name,
+        queryParamName = queryParamName,
+        customHeadersJson = customHeadersJson,
+        requestBodyTemplate = requestBodyTemplate,
+        authType = authType.name,
+        authHeaderName = authHeaderName,
+        authQueryParamName = authQueryParamName,
+        requiresApiKey = requiresApiKey,
+        requiresSecondaryId = requiresSecondaryId,
+        responseFormat = responseFormat.name,
+        resultsJsonPath = resultsJsonPath,
+        resultsHtmlSelector = resultsHtmlSelector,
+        titleField = titleField,
+        urlField = urlField,
+        snippetField = snippetField,
+        publishedDateField = publishedDateField,
+        isEnabled = isEnabled,
+        isDefault = isDefault,
+        priority = priority,
+        timeoutSeconds = timeoutSeconds,
+        maxRetries = maxRetries,
+        maxResults = maxResults,
+        languageCode = languageCode,
+        lastTestStatus = lastTestStatus.name,
+        lastTestHttpCode = lastTestHttpCode,
+        lastTestError = lastTestError,
+        lastTestedAtMs = lastTestedAtMs,
+        createdAtMs = createdAtMs,
+        updatedAtMs = updatedAtMs,
+    )
+
     private fun encodeAttachments(list: List<MessageAttachment>): String {
         val arr = JSONArray()
         list.forEach { att ->
@@ -571,6 +699,11 @@ object EntityMappers {
             put("isProviderNative", meta.isProviderNative)
             meta.errorMessage?.let { put("errorMessage", it) }
             put("timestampMs", meta.timestampMs)
+            put("selectionMode", meta.selectionMode.name)
+            put("enginesAttempted", JSONArray(meta.enginesAttempted))
+            put("enginesSucceeded", JSONArray(meta.enginesSucceeded))
+            put("engineErrors", JSONObject(meta.engineErrors))
+            put("deduplicatedCount", meta.deduplicatedCount)
         }.toString()
     }
 
@@ -578,6 +711,18 @@ object EntityMappers {
         if (jsonStr.isNullOrBlank()) return null
         return runCatching {
             val obj = JSONObject(jsonStr)
+            val attempted = obj.optJSONArray("enginesAttempted")?.let { arr ->
+                List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
+            } ?: emptyList()
+            val succeeded = obj.optJSONArray("enginesSucceeded")?.let { arr ->
+                List(arr.length()) { idx -> arr.optString(idx) }.filter { it.isNotBlank() }
+            } ?: emptyList()
+            val errsObj = obj.optJSONObject("engineErrors")
+            val errsMap = buildMap<String, String> {
+                if (errsObj != null) {
+                    errsObj.keys().forEach { k -> put(k, errsObj.optString(k)) }
+                }
+            }
             WebSearchMetadata(
                 query = obj.optString("query"),
                 requestedEngineId = obj.optString("requestedEngineId"),
@@ -587,6 +732,13 @@ object EntityMappers {
                 isProviderNative = obj.optBoolean("isProviderNative", false),
                 errorMessage = obj.optString("errorMessage").takeIf { it.isNotBlank() },
                 timestampMs = obj.optLong("timestampMs", 0L),
+                selectionMode = runCatching {
+                    SearchSelectionMode.valueOf(obj.optString("selectionMode"))
+                }.getOrDefault(SearchSelectionMode.AUTO),
+                enginesAttempted = attempted,
+                enginesSucceeded = succeeded,
+                engineErrors = errsMap,
+                deduplicatedCount = obj.optInt("deduplicatedCount", 0),
             )
         }.getOrNull()
     }

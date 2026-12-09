@@ -30,8 +30,29 @@ class WebSearchManager(
     private val keyStore: SecureKeyStore,
     private val selector: SearchEngineSelector = SearchEngineSelector(keyStore),
     providers: List<SearchProviderInterface> = defaultSearchProviders(),
+    val orchestrator: MultiEngineSearchOrchestrator = MultiEngineSearchOrchestrator(keyStore, selector),
 ) {
     private val providerMap: Map<SearchEngineId, SearchProviderInterface> = providers.associateBy { it.engineId }
+
+    suspend fun executeMultiEngineSearch(
+        query: String,
+        selectionMode: com.example.domain.model.SearchSelectionMode,
+        selectedEngineIds: Set<String>,
+        engines: List<com.example.domain.model.SearchEngineConfig>,
+        settings: AppSettings,
+        activeProvider: ProviderConfig?,
+        activeModelId: String?,
+        configuredProviderKeyIds: Set<String>,
+    ): WebSearchExecutionResult = orchestrator.executeMultiEngineSearch(
+        query = query,
+        selectionMode = selectionMode,
+        selectedEngineIds = selectedEngineIds,
+        engines = engines,
+        settings = settings,
+        activeProvider = activeProvider,
+        activeModelId = activeModelId,
+        configuredProviderKeyIds = configuredProviderKeyIds,
+    )
 
     suspend fun executeSearch(
         query: String,

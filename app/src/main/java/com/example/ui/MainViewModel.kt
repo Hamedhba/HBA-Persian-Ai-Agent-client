@@ -27,9 +27,15 @@ import com.example.domain.model.ReasoningConfiguration
 import com.example.domain.model.ReasoningEffort
 import com.example.domain.model.ReasoningMetadata
 import com.example.domain.model.RoutingStrategy
+import com.example.domain.model.BuiltInSearchEngineDefaults
+import com.example.domain.model.EngineConnectivityTestResult
 import com.example.domain.model.SearchCitation
+import com.example.domain.model.SearchEngineConfig
 import com.example.domain.model.SearchEngineId
 import com.example.domain.model.SearchEngineStatusInfo
+import com.example.domain.model.SearchEngineTestStatus
+import com.example.domain.model.SearchEngineUiState
+import com.example.domain.model.SearchSelectionMode
 import com.example.domain.model.StreamEvent
 import com.example.domain.model.ToolExecutionRecord
 import com.example.domain.model.UsageMetrics
@@ -195,6 +201,29 @@ class MainViewModel(
     private val _searchEngineStatuses = MutableStateFlow<List<SearchEngineStatusInfo>>(emptyList())
     val searchEngineStatuses: StateFlow<List<SearchEngineStatusInfo>> = _searchEngineStatuses.asStateFlow()
 
+    val searchEngineConfigs: StateFlow<List<SearchEngineConfig>> = repository.searchEnginesFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _searchEngineUiStates = MutableStateFlow<List<SearchEngineUiState>>(emptyList())
+    val searchEngineUiStates: StateFlow<List<SearchEngineUiState>> = _searchEngineUiStates.asStateFlow()
+
+    private val _testingSearchEngineId = MutableStateFlow<String?>(null)
+    val testingSearchEngineId: StateFlow<String?> = _testingSearchEngineId.asStateFlow()
+
+    private val _searchSelectionModeOverride = MutableStateFlow<SearchSelectionMode?>(null)
+    val searchSelectionMode: StateFlow<SearchSelectionMode> = combine(
+        _searchSelectionModeOverride,
+        settings,
+    ) { ov, s -> ov ?: s.searchSelectionMode }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, SearchSelectionMode.AUTO)
+
+    private val _selectedSearchEngineIdsOverride = MutableStateFlow<Set<String>?>(null)
+    val selectedSearchEngineIds: StateFlow<Set<String>> = combine(
+        _selectedSearchEngineIdsOverride,
+        settings,
+    ) { ov, s -> ov ?: s.selectedSearchEngineIds }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     private val _storageSummary = MutableStateFlow(LocalStorageSummary())
     val storageSummary: StateFlow<LocalStorageSummary> = _storageSummary.asStateFlow()
 
@@ -265,6 +294,40 @@ class MainViewModel(
                 _searchEngineStatuses.value = statuses
             }
         }
+        viewModelScope.launch {
+            combine(
+                searchEngineConfigs,
+                settings,
+                conversations,
+                _activeConversationId,
+                providers,
+                _configuredKeyProviderIds,
+                _searchKeyChangeTrigger,
+            ) { arr ->
+                @Suppress("UNCHECKED_CAST")
+                val engineConfigs = arr[0] as List<SearchEngineConfig>
+                val curSettings = arr[1] as AppSettings
+                @Suppress("UNCHECKED_CAST")
+                val convList = arr[2] as List<Conversation>
+                val activeConvId = arr[3] as String?
+                @Suppress("UNCHECKED_CAST")
+                val provList = arr[4] as List<ProviderConfig>
+                @Suppress("UNCHECKED_CAST")
+                val configuredIds = arr[5] as Set<String>
+                val activeConv = convList.firstOrNull { it.id == activeConvId }
+                val pId = activeConv?.providerId ?: curSettings.defaultProviderId
+                val mId = activeConv?.modelId ?: curSettings.defaultModelId
+                val activeProv = provList.firstOrNull { it.id == pId }
+                repository.webSearchManager.orchestrator.evaluateUiStates(
+                    engines = engineConfigs,
+                    activeProvider = activeProv,
+                    activeModelId = mId,
+                    configuredProviderKeyIds = configuredIds,
+                )
+            }.collect { uiStates ->
+                _searchEngineUiStates.value = uiStates
+            }
+        }
     }
 
     fun clearStatusBanner() {
@@ -328,8 +391,36 @@ class MainViewModel(
 
     fun selectSearchEngine(engineId: SearchEngineId) {
         _selectedSearchEngine.value = engineId
+        if (engineId == SearchEngineId.AUTOMATIC) {
+            _searchSelectionModeOverride.value = SearchSelectionMode.AUTO
+            _selectedSearchEngineIdsOverride.value = emptySet()
+            viewModelScope.launch {
+                repository.settingsRepository.updateMultiEngineSearchSelection(SearchSelectionMode.AUTO, emptySet())
+            }
+        } else {
+            val mappedId = BuiltInSearchEngineDefaults.mapLegacyIdToBuiltInEngineId(engineId)
+            if (mappedId != null) {
+                val ids = setOf(mappedId)
+                _searchSelectionModeOverride.value = SearchSelectionMode.SINGLE
+                _selectedSearchEngineIdsOverride.value = ids
+                viewModelScope.launch {
+                    repository.settingsRepository.updateMultiEngineSearchSelection(SearchSelectionMode.SINGLE, ids)
+                }
+            }
+        }
         if (!_webSearchEnabled.value) {
             _webSearchEnabled.value = true
+        }
+    }
+
+    fun selectMultiSearchMode(mode: SearchSelectionMode, engineIds: Set<String>) {
+        _searchSelectionModeOverride.value = mode
+        _selectedSearchEngineIdsOverride.value = engineIds
+        if (!_webSearchEnabled.value) {
+            _webSearchEnabled.value = true
+        }
+        viewModelScope.launch {
+            repository.settingsRepository.updateMultiEngineSearchSelection(mode, engineIds)
         }
     }
 
@@ -364,6 +455,158 @@ class MainViewModel(
             )
             _selectedSearchEngine.value = defaultEngine
             _searchKeyChangeTrigger.update { it + 1 }
+        }
+    }
+
+    fun updateGlobalSearchPolicy(
+        fallbackEnabled: Boolean,
+        fetchPageContent: Boolean,
+        timeoutSeconds: Int,
+        maxRetries: Int,
+        maxResults: Int,
+        language: String,
+    ) {
+        viewModelScope.launch {
+            repository.settingsRepository.updateSearchSettings(
+                defaultEngine = settings.value.defaultSearchEngine,
+                fallbackEnabled = fallbackEnabled,
+                fetchPageContent = fetchPageContent,
+                customSearchUrl = settings.value.customSearchUrl,
+            )
+            repository.settingsRepository.updateGlobalSearchExecutionPolicy(
+                timeoutSeconds = timeoutSeconds,
+                maxRetries = maxRetries,
+                maxResults = maxResults,
+                languageCode = language,
+            )
+            _statusBanner.value = if (settings.value.language == AppLanguage.PERSIAN) {
+                "تنظیمات اجرای جستجو ذخیره شد."
+            } else {
+                "Search execution settings saved."
+            }
+        }
+    }
+
+    fun saveSearchEngineConfig(
+        config: SearchEngineConfig,
+        apiKey: String?,
+        secondaryId: String? = null,
+    ) {
+        viewModelScope.launch {
+            repository.saveSearchEngineConfig(config, apiKey, secondaryId)
+            _searchKeyChangeTrigger.update { it + 1 }
+            _statusBanner.value = if (settings.value.language == AppLanguage.PERSIAN) {
+                "موتور جستجو ذخیره شد: ${config.name}"
+            } else {
+                "Saved search engine: ${config.name}"
+            }
+        }
+    }
+
+    fun deleteCustomSearchEngine(engineId: String) {
+        viewModelScope.launch {
+            repository.deleteCustomSearchEngine(engineId)
+            val remaining = selectedSearchEngineIds.value - engineId
+            if (remaining != selectedSearchEngineIds.value) {
+                _selectedSearchEngineIdsOverride.value = remaining
+                repository.settingsRepository.updateMultiEngineSearchSelection(searchSelectionMode.value, remaining)
+            }
+            _searchKeyChangeTrigger.update { it + 1 }
+        }
+    }
+
+    fun toggleSearchEngineEnabled(engineId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.toggleSearchEngineEnabled(engineId, enabled)
+            _searchKeyChangeTrigger.update { it + 1 }
+        }
+    }
+
+    fun setDefaultSearchEngineConfig(engineId: String) {
+        viewModelScope.launch {
+            repository.setDefaultSearchEngineConfig(engineId)
+            _searchKeyChangeTrigger.update { it + 1 }
+        }
+    }
+
+    fun moveSearchEnginePriority(engineId: String, moveUp: Boolean) {
+        viewModelScope.launch {
+            repository.moveSearchEnginePriority(engineId, moveUp)
+        }
+    }
+
+    fun duplicateSearchEngine(config: SearchEngineConfig) {
+        viewModelScope.launch {
+            val copy = repository.duplicateSearchEngine(config)
+            _searchKeyChangeTrigger.update { it + 1 }
+            _statusBanner.value = if (settings.value.language == AppLanguage.PERSIAN) {
+                "موتور کپی شد: ${copy.name}"
+            } else {
+                "Duplicated engine: ${copy.name}"
+            }
+        }
+    }
+
+    fun restoreBuiltInSearchEngines() {
+        viewModelScope.launch {
+            repository.restoreBuiltInSearchEngines()
+            _searchKeyChangeTrigger.update { it + 1 }
+            _statusBanner.value = if (settings.value.language == AppLanguage.PERSIAN) {
+                "تنظیمات پیش‌فرض موتورهای داخلی بازیابی شد."
+            } else {
+                "Built-in search engines restored to defaults."
+            }
+        }
+    }
+
+    fun testSearchEngineConnectivity(config: SearchEngineConfig) {
+        viewModelScope.launch {
+            _testingSearchEngineId.value = config.id
+            val result: EngineConnectivityTestResult = repository.testSearchEngineConnectivity(config)
+            _testingSearchEngineId.value = null
+            _searchKeyChangeTrigger.update { it + 1 }
+            _statusBanner.value = if (result.success) {
+                if (settings.value.language == AppLanguage.PERSIAN) {
+                    "${config.name}: اتصال موفق (${result.resultCount} نتیجه · ${result.latencyMs}ms)"
+                } else {
+                    "${config.name}: OK (${result.resultCount} results · ${result.latencyMs}ms)"
+                }
+            } else {
+                val codeText = result.httpCode?.let { "HTTP $it · " }.orEmpty()
+                "${config.name}: $codeText${result.errorMessage ?: result.status.name}"
+            }
+        }
+    }
+
+    suspend fun getMaskedSearchEngineKey(config: SearchEngineConfig): String =
+        repository.getMaskedSearchEngineKey(config)
+
+    fun deleteSearchEngineKey(config: SearchEngineConfig) {
+        viewModelScope.launch {
+            repository.deleteSearchEngineKey(config)
+            _searchKeyChangeTrigger.update { it + 1 }
+        }
+    }
+
+    suspend fun exportCustomSearchEnginesJson(): String =
+        repository.exportCustomSearchEnginesJson()
+
+    fun importCustomSearchEnginesJson(rawJson: String) {
+        viewModelScope.launch {
+            val res = repository.importCustomSearchEnginesJson(rawJson)
+            _searchKeyChangeTrigger.update { it + 1 }
+            _statusBanner.value = res.fold(
+                onSuccess = { count ->
+                    if (settings.value.language == AppLanguage.PERSIAN) {
+                        "$count موتور جستجو وارد شد."
+                    } else {
+                        "Imported $count search engine(s)."
+                    }
+                },
+                onFailure = { err ->
+                    err.message ?: "Import failed"
+                },
+            )
         }
     }
 
@@ -926,6 +1169,8 @@ class MainViewModel(
         timeContext: DeviceTimeContext? = null,
         useWebSearch: Boolean = false,
         searchEngine: SearchEngineId = SearchEngineId.AUTOMATIC,
+        selectionMode: SearchSelectionMode = searchSelectionMode.value,
+        selectedEngineIds: Set<String> = selectedSearchEngineIds.value,
         reasoningConfig: ReasoningConfiguration = ReasoningConfiguration(),
     ) {
         _isGenerating.value = true
@@ -983,7 +1228,7 @@ class MainViewModel(
             return
         }
 
-        // Execute modular Web Search prior to model turn when enabled
+        // Execute modular Multi-Engine Web Search prior to model turn when enabled
         var searchCitations: List<SearchCitation> = emptyList()
         var searchMetadata: WebSearchMetadata? = null
         var enableNativeWebSearch = false
@@ -991,19 +1236,42 @@ class MainViewModel(
 
         if (useWebSearch && lastUserQuery.isNotBlank()) {
             val primaryCandidate = candidates.first()
+            val configs = searchEngineConfigs.value
             _isSearchingWeb.value = true
-            _searchActivityLabel.value = searchEngine.displayName
-            val searchResult = repository.webSearchManager.executeSearch(
-                query = lastUserQuery,
-                requestedEngine = searchEngine,
-                settings = s,
-                activeProvider = primaryCandidate.provider,
-                activeModelId = primaryCandidate.modelId,
-                configuredProviderKeyIds = _configuredKeyProviderIds.value,
-            )
-            searchCitations = searchResult.citations
-            searchMetadata = searchResult.metadata
-            enableNativeWebSearch = searchResult.useProviderNativeSearch
+            if (configs.isNotEmpty()) {
+                _searchActivityLabel.value = when (selectionMode) {
+                    SearchSelectionMode.AUTO -> SearchEngineId.AUTOMATIC.displayName
+                    SearchSelectionMode.ALL_ENGINES -> "All Engines"
+                    SearchSelectionMode.SINGLE -> configs.firstOrNull { it.id in selectedEngineIds }?.name ?: searchEngine.displayName
+                    SearchSelectionMode.MULTI_SELECT -> "${selectedEngineIds.size} Engines"
+                }
+                val searchResult = repository.webSearchManager.executeMultiEngineSearch(
+                    query = lastUserQuery,
+                    selectionMode = selectionMode,
+                    selectedEngineIds = selectedEngineIds,
+                    engines = configs,
+                    settings = s,
+                    activeProvider = primaryCandidate.provider,
+                    activeModelId = primaryCandidate.modelId,
+                    configuredProviderKeyIds = _configuredKeyProviderIds.value,
+                )
+                searchCitations = searchResult.citations
+                searchMetadata = searchResult.metadata
+                enableNativeWebSearch = searchResult.useProviderNativeSearch
+            } else {
+                _searchActivityLabel.value = searchEngine.displayName
+                val searchResult = repository.webSearchManager.executeSearch(
+                    query = lastUserQuery,
+                    requestedEngine = searchEngine,
+                    settings = s,
+                    activeProvider = primaryCandidate.provider,
+                    activeModelId = primaryCandidate.modelId,
+                    configuredProviderKeyIds = _configuredKeyProviderIds.value,
+                )
+                searchCitations = searchResult.citations
+                searchMetadata = searchResult.metadata
+                enableNativeWebSearch = searchResult.useProviderNativeSearch
+            }
             _isSearchingWeb.value = false
             _searchActivityLabel.value = null
         }

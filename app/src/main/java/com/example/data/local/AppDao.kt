@@ -204,4 +204,41 @@ interface AppDao {
 
     @Query("DELETE FROM content_reports")
     suspend fun clearContentReports()
+
+    // Search Engines (Built-in & Custom)
+    @Query("SELECT * FROM search_engines ORDER BY priority ASC, name ASC")
+    fun observeSearchEngines(): Flow<List<SearchEngineEntity>>
+
+    @Query("SELECT * FROM search_engines ORDER BY priority ASC, name ASC")
+    suspend fun getSearchEnginesOnce(): List<SearchEngineEntity>
+
+    @Query("SELECT * FROM search_engines WHERE id = :id LIMIT 1")
+    suspend fun getSearchEngineById(id: String): SearchEngineEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSearchEngine(engine: SearchEngineEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSearchEngines(engines: List<SearchEngineEntity>)
+
+    @Query("DELETE FROM search_engines WHERE id = :id")
+    suspend fun deleteSearchEngineById(id: String)
+
+    @Query("DELETE FROM search_engines WHERE isBuiltIn = 1")
+    suspend fun deleteBuiltInSearchEngines()
+
+    @Query("DELETE FROM search_engines")
+    suspend fun deleteAllSearchEngines()
+
+    @Query("UPDATE search_engines SET isDefault = 0")
+    suspend fun clearDefaultSearchEngineFlags()
+
+    @Query("UPDATE search_engines SET isDefault = 1 WHERE id = :engineId")
+    suspend fun markDefaultSearchEngine(engineId: String)
+
+    @Transaction
+    suspend fun setDefaultSearchEngine(engineId: String) {
+        clearDefaultSearchEngineFlags()
+        markDefaultSearchEngine(engineId)
+    }
 }

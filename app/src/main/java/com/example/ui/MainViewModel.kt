@@ -35,10 +35,15 @@ import com.example.domain.model.ToolExecutionRecord
 import com.example.domain.model.UsageMetrics
 import com.example.domain.model.UsageRecord
 import com.example.domain.model.WebSearchMetadata
+import com.example.domain.model.LocalStorageSummary
+import com.example.domain.model.ReportCategory
+import com.example.domain.model.ReportSubmissionResult
 import com.example.localization.AppLanguage
+import com.example.localization.complianceStringsForLanguage
 import com.example.providers.interfaces.ChatRequest
 import com.example.providers.interfaces.TestConnectionResult
 import com.example.reasoning.ReasoningCapabilityInfo
+import com.example.ui.components.ReportDialogState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -187,6 +192,15 @@ class MainViewModel(
     private val _searchEngineStatuses = MutableStateFlow<List<SearchEngineStatusInfo>>(emptyList())
     val searchEngineStatuses: StateFlow<List<SearchEngineStatusInfo>> = _searchEngineStatuses.asStateFlow()
 
+    private val _storageSummary = MutableStateFlow(LocalStorageSummary())
+    val storageSummary: StateFlow<LocalStorageSummary> = _storageSummary.asStateFlow()
+
+    private val _isCleaningData = MutableStateFlow(false)
+    val isCleaningData: StateFlow<Boolean> = _isCleaningData.asStateFlow()
+
+    private val _reportDialogState = MutableStateFlow<ReportDialogState>(ReportDialogState.Idle)
+    val reportDialogState: StateFlow<ReportDialogState> = _reportDialogState.asStateFlow()
+
     val activeReasoningCapability: StateFlow<ReasoningCapabilityInfo?> = combine(
         conversations,
         _activeConversationId,
@@ -209,6 +223,7 @@ class MainViewModel(
         viewModelScope.launch {
             repository.initializeDefaultsIfNeeded()
             refreshConfiguredKeys()
+            refreshStorageSummary()
         }
         viewModelScope.launch {
             combine(
@@ -474,18 +489,166 @@ class MainViewModel(
                 _activeConversationId.value = null
             }
             repository.deleteConversation(conversationId)
+            refreshStorageSummary()
         }
     }
 
     fun clearActiveConversation() {
         val id = _activeConversationId.value ?: return
-        viewModelScope.launch { repository.clearConversationMessages(id) }
+        viewModelScope.launch {
+            repository.clearConversationMessages(id)
+            refreshStorageSummary()
+        }
     }
 
     fun deleteAllConversations() {
         viewModelScope.launch {
             _activeConversationId.value = null
             repository.deleteAllConversations()
+            refreshStorageSummary()
+        }
+    }
+
+    // --- Compliance: In-App Reporting & Local Data Management ---
+    fun refreshStorageSummary() {
+        viewModelScope.launch {
+            _storageSummary.value = repository.inspectLocalStorageSummary()
+        }
+    }
+
+    fun resetReportDialogState() {
+        _reportDialogState.value = ReportDialogState.Idle
+    }
+
+    fun submitContentReport(message: ChatMessage, category: ReportCategory, explanation: String?) {
+        if (_reportDialogState.value is ReportDialogState.Submitting) return
+        viewModelScope.launch {
+            _reportDialogState.value = ReportDialogState.Submitting
+            val endpoint = settings.value.reportEndpointUrl
+            val outcome = repository.submitContentReport(
+                message = message,
+                category = category,
+                userExplanation = explanation,
+                endpointUrl = endpoint,
+            )
+            _reportDialogState.value = when (outcome) {
+                is ReportSubmissionResult.SubmittedSuccess -> ReportDialogState.SubmittedSuccess(outcome.report)
+                is ReportSubmissionResult.NoBackendConfigured -> ReportDialogState.NoBackendConfigured(
+                    outcome.savedReport,
+                    outcome.sanitizedPayloadJson,
+                )
+                is ReportSubmissionResult.Failed -> ReportDialogState.Failed(
+                    outcome.errorMessage,
+                    outcome.sanitizedPayloadJson,
+                )
+                is ReportSubmissionResult.DuplicateBlocked -> ReportDialogState.DuplicateBlocked(outcome.existingReport)
+            }
+            refreshStorageSummary()
+        }
+    }
+
+    fun updateReportEndpointUrl(url: String) {
+        viewModelScope.launch {
+            repository.settingsRepository.updateReportEndpointUrl(url)
+        }
+    }
+
+    fun clearIndividualConversationFromPrivacy(conversationId: String, deleteRow: Boolean) {
+        runLocalCleanupOperation {
+            if (deleteRow && _activeConversationId.value == conversationId) {
+                _activeConversationId.value = null
+            }
+            if (deleteRow) {
+                repository.deleteConversation(conversationId)
+            } else {
+                repository.clearConversationMessages(conversationId)
+            }
+            complianceStringsForLanguage(settings.value.language).doneClearConv
+        }
+    }
+
+    fun clearAllChatHistoryFromPrivacy() {
+        runLocalCleanupOperation {
+            _activeConversationId.value = null
+            repository.deleteAllConversations()
+            complianceStringsForLanguage(settings.value.language).doneClearAllHistory
+        }
+    }
+
+    fun deleteLocalFilesAndAttachmentsFromPrivacy() {
+        runLocalCleanupOperation {
+            repository.deleteLocallyStoredFilesAndAttachments()
+            complianceStringsForLanguage(settings.value.language).doneDeleteLocalFiles
+        }
+    }
+
+    fun clearCachedDataFromPrivacy() {
+        runLocalCleanupOperation {
+            repository.clearCachedData()
+            complianceStringsForLanguage(settings.value.language).doneClearCache
+        }
+    }
+
+    fun resetApplicationPreferencesFromPrivacy() {
+        runLocalCleanupOperation {
+            val langBefore = settings.value.language
+            repository.resetApplicationPreferences()
+            _webSearchEnabled.value = false
+            _selectedSearchEngine.value = null
+            _deepReasoningEnabled.value = false
+            _reasoningEffort.value = ReasoningEffort.STANDARD
+            _includeCurrentTime.value = null
+            complianceStringsForLanguage(langBefore).doneResetPrefs
+        }
+    }
+
+    fun removeSavedApiKeysFromPrivacy() {
+        runLocalCleanupOperation {
+            repository.removeSavedApiKeysAndCredentials()
+            refreshConfiguredKeys()
+            _searchKeyChangeTrigger.update { it + 1 }
+            complianceStringsForLanguage(settings.value.language).doneRemoveKeys
+        }
+    }
+
+    fun clearAllLocalApplicationDataFromPrivacy() {
+        runLocalCleanupOperation {
+            val langBefore = settings.value.language
+            activeGenerationJob?.cancel()
+            activeComparisonJob?.cancel()
+            _isGenerating.value = false
+            _streamingMessage.value = null
+            _pendingToolApproval.value = null
+            _activeConversationId.value = null
+            _activeProjectId.value = null
+            _comparisonPanels.value = emptyList()
+            _webSearchEnabled.value = false
+            _selectedSearchEngine.value = null
+            _deepReasoningEnabled.value = false
+            _reasoningEffort.value = ReasoningEffort.STANDARD
+            _includeCurrentTime.value = null
+            repository.clearAllLocalApplicationData()
+            refreshConfiguredKeys()
+            _searchKeyChangeTrigger.update { it + 1 }
+            complianceStringsForLanguage(langBefore).doneClearAllData
+        }
+    }
+
+    private fun runLocalCleanupOperation(block: suspend () -> String) {
+        if (_isCleaningData.value) return
+        viewModelScope.launch {
+            _isCleaningData.value = true
+            val cStrings = complianceStringsForLanguage(settings.value.language)
+            runCatching {
+                block()
+            }.onSuccess { message ->
+                refreshStorageSummary()
+                _statusBanner.value = "${cStrings.operationSuccessPrefix}$message"
+            }.onFailure { err ->
+                refreshStorageSummary()
+                _statusBanner.value = "${cStrings.operationFailedPrefix}${err.message ?: "Error"}"
+            }
+            _isCleaningData.value = false
         }
     }
 

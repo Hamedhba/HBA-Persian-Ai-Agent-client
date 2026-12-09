@@ -313,6 +313,7 @@ data class AppSettings(
     val customSearchUrl: String = "",
     val autoSelectReasoningModel: Boolean = false,
     val alwaysIncludeCurrentTime: Boolean = false,
+    val reportEndpointUrl: String = "",
     val agentSettings: AgentSettings = AgentSettings(),
 )
 

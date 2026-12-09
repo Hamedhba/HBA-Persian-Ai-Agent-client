@@ -11,7 +11,7 @@ RELEASE APK</A>
 <br>
 **HBA Persian AI Chat** (`com.hba.persianai.chat`) is a native Android multi-provider AI chatbot and extensible AI agent platform built with **Kotlin** and **Jetpack Compose (Material 3)**. Designed with a **Gold & Obsidian Black** brand identity (Light theme by default with Dark Obsidian & Gold mode), it provides complete **English & Persian (Farsi)** localization, intelligent **mixed RTL/LTR Bidi Markdown** rendering, **Projects & Chat Organization**, **multi-file & camera attachments**, **modular Web Search across 12 search modes/engines**, **Deep Reasoning mode**, **send-time Device Clock context**, real-time **SSE streaming**, **AI Agent tool calling**, **multi-model side-by-side comparison**, and **Android Keystore AES-256-GCM** secret management.
 
-> **Implementation Note:** Implemented natively in Kotlin + Jetpack Compose (`AGP 9.1.1`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`, Room SQLite v3, OkHttp SSE, Jetpack DataStore, Kotlin Coroutines & Flow). Automated GitHub Actions CI builds & tests are configured in `.github/workflows/android-apk.yml`.
+> **Implementation Note:** Implemented natively in Kotlin + Jetpack Compose (`AGP 9.1.1`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`, Room SQLite v4, OkHttp SSE, Jetpack DataStore, Kotlin Coroutines & Flow). Automated GitHub Actions CI builds & tests are configured in `.github/workflows/android-apk.yml`.
 
 ---
 
@@ -104,9 +104,12 @@ Independent protocol connectors implementing `AiProviderConnector` with real HTT
 - **Multi-Model Comparison**: Search across **all** models and stream one prompt concurrently to **2–4 models**, then adopt the preferred answer into a chat.
 - **Smart Routing & Usage Analytics**: Manual, Priority Failover, or Cost/Health-Aware routing plus daily/monthly token & cost tracking.
 
-#### 10. Security, Persistence & Developer Info
+#### 10. Security, Persistence, Google Play Compliance & Developer Info
 - **Android Keystore AES-256-GCM (`AndroidKeyStoreSecureStorage`)**: Encrypts both AI provider keys and search engine credentials at rest.
-- **Room SQLite (`HbaDatabase`, v3 with `MIGRATION_2_3`)**: Non-destructive schema preserving projects, chats, messages, attachments, citations, search/time/reasoning metadata, models, usage, and logs.
+- **Room SQLite (`HbaDatabase`, v4 with `MIGRATION_2_3` & `MIGRATION_3_4`)**: Non-destructive schema preserving projects, chats, messages, attachments, citations, search/time/reasoning metadata, models, usage, logs, and content reports.
+- **In-App AI Content Reporting**: Every AI response includes a dedicated Report/Flag action with 9 standard categories, optional explanation, sanitized metadata, duplicate prevention, HTTPS endpoint submission (when configured), and honest local/email fallback when no moderation server exists.
+- **Data & Privacy Management (No Account System)**: Dedicated **Settings → Data & Privacy** workspace clearly distinguishing local storage from external AI/search services, featuring all 7 controls (clear individual conversation, clear all chat history, delete locally stored files/attachments, clear cache, reset preferences, remove saved API keys, and full local data reset).
+- **Bilingual Privacy Policy (In-App & Public Webpage)**: Built-in EN (LTR) / FA (RTL) Privacy Policy viewer plus responsive static HTML5 webpage at `privacy-policy/index.html` and `docs/privacy-policy/index.html`.
 - **Cleartext Guard (`network_security_config.xml`)**: Requires HTTPS for remote servers (HTTP allowed only for `localhost`, `127.0.0.1`, `10.0.2.2`).
 - **About Section**: English developer credit inside Settings (**Programmed & Developed by Hamed Bazargani** — `Hamed.bazargani@gmail.com`).
 
@@ -120,13 +123,14 @@ app/src/main/java/com/example/
 ├── chat/           # ChatContextBuilder (System Prompt + Device Time + Web Search + Attachment notes)
 ├── core/           # AndroidKeyStoreSecureStorage, UrlValidator, AttachmentManager, ImageAttachmentService, FileExtractionService, DeviceTimeService
 ├── data/           # Room Entities, AppDao, HbaDatabase (v3), SettingsDataStore, AppRepository, ChatExportImportManager
-├── domain/         # Domain models, SearchEngineId, ReasoningConfiguration, DeviceTimeContext, StreamEvent
-├── localization/   # AppLanguage, AppStrings (EN/FA), BidiTextProcessor
+├── domain/         # Domain models, SearchEngineId, ReasoningConfiguration, ComplianceModels, StreamEvent
+├── localization/   # AppLanguage, AppStrings (EN/FA), ComplianceStrings (EN/FA), BidiTextProcessor
 ├── providers/      # OpenAiCompatibleConnector, AnthropicConnector, GeminiConnector, CohereConnector
 ├── reasoning/      # ReasoningCapabilityManager & smart reasoning model selector
+├── reporting/      # ContentReportService (HTTPS validation, duplicate guard, honest no-backend handling)
 ├── routing/        # SmartProviderRouter (Manual, Priority Failover, Cost/Health Aware)
 ├── search/         # SearchEngineSelector, WebSearchManager, Tavily/Brave/Bing/Exa/Serper/GoogleCSE/SerpAPI/Perplexity/DDG/Custom
-└── ui/             # MainViewModel, HbaRootApp, BidiMarkdownView, SearchSettingsScreen, Material 3 Theme & Screens
+└── ui/             # MainViewModel, HbaRootApp, BidiMarkdownView, ReportContentDialog, DataPrivacySection, PrivacyPolicyScreen
 ```
 
 ### Build & Test
@@ -145,6 +149,8 @@ gradle :app:assembleRelease
 ### Additional Documentation
 - [Provider & Search Setup Guide](docs/PROVIDER_SETUP.md)
 - [Architecture & API Integration](docs/ARCHITECTURE.md)
+- [Privacy Policy Hosting & Google Play Setup](docs/PRIVACY_POLICY_DEPLOYMENT.md)
+- [Public Privacy Policy HTML Source](privacy-policy/index.html)
 
 ### Author
 - **Programmed & Developed by:** Hamed Bazargani
@@ -159,7 +165,7 @@ gradle :app:assembleRelease
 
 اپلیکیشن **چت هوش مصنوعی فارسی HBA** (`com.hba.persianai.chat`) یک کلاینت پیشرفته اندروید و پلتفرم عامل هوشمند (AI Agent) چندارائه‌دهنده است که با **Kotlin** و **Jetpack Compose (Material 3)** ساخته شده است. این برنامه با هویت بصری **طلایی و مشکی ابسیدین** (تم روشن به‌صورت پیش‌فرض و تم تیره در تنظیمات)، پشتیبانی کامل دوزبانه **فارسی و انگلیسی**، موتور هوشمند تشخیص جهت متن ترکیبی (**RTL/LTR Bidi Markdown**)، **مدیریت پروژه‌ها و گفتگوها**، **پیوست چندفایلی و دوربین**، **جستجوی وب ماژولار با ۱۲ حالت و موتور جستجو**، **حالت استدلال عمیق (Deep Reasoning)**، **ارسال زمان و تاریخ دستگاه**، استریم لحظه‌ای **SSE**، اجرای ابزارهای عامل هوشمند، مقایسه هم‌زمان چند مدل و رمزنگاری کلیدها در **Android Keystore AES-256-GCM** ارائه می‌شود.
 
-> **نکته فنی:** برنامه به‌صورت بومی (Native Android) با Kotlin و Jetpack Compose (`AGP 9.1.1`، `compileSdk 36`، `minSdk 24`، پایگاه‌داده Room SQLite نسخه ۳، OkHttp SSE و Jetpack DataStore) پیاده‌سازی شده است و ساخت خودکار APK از طریق GitHub Actions در `.github/workflows/android-apk.yml` فعال است.
+> **نکته فنی:** برنامه به‌صورت بومی (Native Android) با Kotlin و Jetpack Compose (`AGP 9.1.1`، `compileSdk 36`، `minSdk 24`، پایگاه‌داده Room SQLite نسخه ۴، OkHttp SSE و Jetpack DataStore) پیاده‌سازی شده است و ساخت خودکار APK از طریق GitHub Actions در `.github/workflows/android-apk.yml` فعال است.
 
 ---
 
@@ -247,9 +253,12 @@ gradle :app:assembleRelease
 - **مقایسه مدل‌ها (Compare)**: جستجو در کل فهرست مدل‌ها و ارسال هم‌زمان یک پیام به **۲ تا ۴ مدل** و انتخاب بهترین پاسخ برای ادامه گفتگو.
 - **مسیریابی هوشمند و گزارش مصرف**: مسیریابی دستی، جایگزینی در خطا و تحلیل مصرف توکن و هزینه دلاری به تفکیک روز، ماه، ارائه‌دهنده و مدل.
 
-#### ۱۰. امنیت و ذخیره‌سازی پایدار
+#### ۱۰. امنیت، ذخیره‌سازی پایدار و انطباق با قوانین Google Play
 - رمزنگاری کلیدهای API ارائه‌دهندگان و موتورهای جستجو با **AES-256-GCM** در **Android Keystore**.
-- ذخیره‌سازی در پایگاه‌داده **Room SQLite** (نسخه ۳ با `MIGRATION_2_3`) بدون حذف داده‌ها در به‌روزرسانی‌ها.
+- ذخیره‌سازی در پایگاه‌داده **Room SQLite** (نسخه ۴ با `MIGRATION_2_3` و `MIGRATION_3_4`) بدون حذف داده‌ها در به‌روزرسانی‌ها.
+- **گزارش محتوای نامناسب هوش مصنوعی در چت**: دکمه گزارش زیر هر پاسخ هوش مصنوعی با ۹ دسته‌بندی استاندارد، توضیح اختیاری کاربر، جلوگیری از ارسال تکراری، ارسال امن از طریق HTTPS (در صورت تنظیم سرور) و رفتار صادقانه در نبود سرور مرکزی.
+- **مدیریت داده‌ها و حریم خصوصی (بدون سیستم حساب کاربری)**: بخش اختصاصی در **تنظیمات ← مدیریت داده‌ها و حریم خصوصی** شامل پاک‌سازی گفتگوی انتخابی، پاک‌سازی کل تاریخچه گفتگوها، حذف فایل‌ها و پیوست‌های محلی، پاک‌سازی کش، بازنشانی تنظیمات، حذف کلیدهای API و پاک‌سازی کامل داده‌های محلی به همراه شفاف‌سازی نگهداری داده‌ها نزد سرویس‌های خارجی.
+- **سیاست حفظ حریم خصوصی دوزبانه (درون‌برنامه‌ای و نسخه وب)**: صفحه سیاست حریم خصوصی دوزبانه فارسی (RTL) و انگلیسی (LTR) داخل برنامه به همراه فایل وب استاتیک در `privacy-policy/index.html` و `docs/privacy-policy/index.html`.
 - الزام HTTPS برای سرورهای راه دور در `network_security_config.xml` (HTTP فقط برای `localhost`، `127.0.0.1` و `10.0.2.2`).
 - بخش **About** در تنظیمات با مشخصات توسعه‌دهنده به زبان انگلیسی (`Hamed Bazargani` — `Hamed.bazargani@gmail.com`).
 
@@ -288,6 +297,8 @@ gradle :app:assembleRelease
 ### مستندات تکمیلی
 - [راهنمای تنظیم ارائه‌دهندگان و موتورهای جستجو](docs/PROVIDER_SETUP.md)
 - [معماری و یکپارچه‌سازی API](docs/ARCHITECTURE.md)
+- [راهنمای انتشار صفحه حریم خصوصی در Google Play](docs/PRIVACY_POLICY_DEPLOYMENT.md)
+- [نسخه وب سیاست حریم خصوصی](privacy-policy/index.html)
 
 ### توسعه‌دهنده
 - **برنامه‌نویسی و توسعه:** حامد بازرگانی (Hamed Bazargani)

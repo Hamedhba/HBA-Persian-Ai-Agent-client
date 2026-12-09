@@ -93,6 +93,7 @@ import com.example.ui.screens.AgentScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.CompareScreen
 import com.example.ui.screens.ModelsScreen
+import com.example.ui.screens.PrivacyPolicyScreen
 import com.example.ui.screens.ProvidersScreen
 import com.example.ui.screens.SearchSettingsScreen
 import com.example.ui.screens.SettingsScreen
@@ -109,6 +110,7 @@ enum class AppDestination {
     USAGE,
     SETTINGS,
     SEARCH_SETTINGS,
+    PRIVACY_POLICY,
 }
 
 @Composable
@@ -141,6 +143,9 @@ fun HbaRootApp(viewModel: MainViewModel) {
     val reasoningEffort by viewModel.reasoningEffort.collectAsStateWithLifecycle()
     val activeReasoningCapability by viewModel.activeReasoningCapability.collectAsStateWithLifecycle()
     val includeCurrentTime by viewModel.includeCurrentTime.collectAsStateWithLifecycle()
+    val storageSummary by viewModel.storageSummary.collectAsStateWithLifecycle()
+    val isCleaningData by viewModel.isCleaningData.collectAsStateWithLifecycle()
+    val reportDialogState by viewModel.reportDialogState.collectAsStateWithLifecycle()
 
     HbaPersianAiTheme(
         darkTheme = settings.darkTheme,
@@ -179,13 +184,20 @@ fun HbaRootApp(viewModel: MainViewModel) {
             }
         }
 
+        LaunchedEffect(currentDestination) {
+            if (currentDestination == AppDestination.SETTINGS) {
+                viewModel.refreshStorageSummary()
+            }
+        }
+
         // Settings-hosted sub-pages navigate back to Settings first; Chat is home
         BackHandler(enabled = currentDestination != AppDestination.CHAT) {
             currentDestination = when (currentDestination) {
                 AppDestination.PROVIDERS,
                 AppDestination.MODELS,
                 AppDestination.AGENT,
-                AppDestination.USAGE -> AppDestination.SETTINGS
+                AppDestination.USAGE,
+                AppDestination.PRIVACY_POLICY -> AppDestination.SETTINGS
                 AppDestination.SEARCH_SETTINGS -> searchReturnDestination
                 AppDestination.COMPARE -> compareReturnDestination
                 AppDestination.SETTINGS,
@@ -260,6 +272,11 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onToggleIncludeCurrentTime = { viewModel.toggleIncludeCurrentTime() },
                                 onRetryWebSearch = { msg -> viewModel.retryWebSearchForMessage(msg) },
                                 onShowBanner = { viewModel.showStatus(it) },
+                                reportDialogState = reportDialogState,
+                                onSubmitContentReport = { msg, category, details ->
+                                    viewModel.submitContentReport(msg, category, details)
+                                },
+                                onResetReportDialog = { viewModel.resetReportDialogState() },
                             )
                             AppDestination.PROVIDERS -> ProvidersScreen(
                                 providers = providers,
@@ -343,7 +360,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 },
                                 onExportAllJson = { viewModel.exportAllConversations() },
                                 onImportJson = { viewModel.importConversations(it) },
-                                onDeleteAllConversations = { viewModel.deleteAllConversations() },
+                                onDeleteAllConversations = { viewModel.clearAllChatHistoryFromPrivacy() },
                                 onShowMessage = { viewModel.showStatus(it) },
                                 onOpenProviders = { currentDestination = AppDestination.PROVIDERS },
                                 onOpenModels = { currentDestination = AppDestination.MODELS },
@@ -359,6 +376,19 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 },
                                 onUpdateAutoSelectReasoningModel = { viewModel.updateAutoSelectReasoningModel(it) },
                                 onUpdateAlwaysIncludeCurrentTime = { viewModel.updateAlwaysIncludeCurrentTime(it) },
+                                conversations = conversations,
+                                storageSummary = storageSummary,
+                                isCleaningData = isCleaningData,
+                                onOpenPrivacyPolicy = { currentDestination = AppDestination.PRIVACY_POLICY },
+                                onClearIndividualConversation = { convId, deleteRow ->
+                                    viewModel.clearIndividualConversationFromPrivacy(convId, deleteRow)
+                                },
+                                onDeleteLocalFilesAndAttachments = { viewModel.deleteLocalFilesAndAttachmentsFromPrivacy() },
+                                onClearCachedData = { viewModel.clearCachedDataFromPrivacy() },
+                                onResetPreferences = { viewModel.resetApplicationPreferencesFromPrivacy() },
+                                onRemoveSavedApiKeys = { viewModel.removeSavedApiKeysFromPrivacy() },
+                                onClearAllLocalApplicationData = { viewModel.clearAllLocalApplicationDataFromPrivacy() },
+                                onSaveReportEndpointUrl = { viewModel.updateReportEndpointUrl(it) },
                             )
                             AppDestination.SEARCH_SETTINGS -> SearchSettingsScreen(
                                 settings = settings,
@@ -375,6 +405,13 @@ fun HbaRootApp(viewModel: MainViewModel) {
                                 onDeleteSearchCredentials = { viewModel.deleteSearchCredentials(it) },
                                 onGetMaskedKey = { viewModel.getMaskedSearchApiKey(it) },
                                 onGetMaskedCseId = { viewModel.getMaskedGoogleCseId() },
+                            )
+                            AppDestination.PRIVACY_POLICY -> PrivacyPolicyScreen(
+                                initialLanguage = settings.language,
+                                showDrawerButton = showDrawerButton,
+                                onOpenDrawer = { scope.launch { drawerState.open() } },
+                                onBack = { currentDestination = AppDestination.SETTINGS },
+                                onShowMessage = { viewModel.showStatus(it) },
                             )
                         }
                     }
@@ -395,6 +432,7 @@ fun HbaRootApp(viewModel: MainViewModel) {
                             AppDestination.AGENT,
                             AppDestination.USAGE,
                             AppDestination.SEARCH_SETTINGS,
+                            AppDestination.PRIVACY_POLICY,
                         )
                         primaryNavItems(strings).forEach { (dest, label, icon) ->
                             val selected = if (dest == AppDestination.SETTINGS) isSettingsSection else currentDestination == dest
@@ -802,6 +840,7 @@ private fun ConversationSidebarContent(
                 AppDestination.AGENT,
                 AppDestination.USAGE,
                 AppDestination.SEARCH_SETTINGS,
+                AppDestination.PRIVACY_POLICY,
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),

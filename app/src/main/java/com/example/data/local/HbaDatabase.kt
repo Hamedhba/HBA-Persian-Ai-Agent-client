@@ -17,8 +17,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UsageRecordEntity::class,
         AgentLogEntity::class,
         CustomToolEntity::class,
+        ContentReportEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class HbaDatabase : RoomDatabase() {
@@ -44,13 +45,42 @@ abstract class HbaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `content_reports` (
+                        `id` TEXT NOT NULL,
+                        `messageId` TEXT NOT NULL,
+                        `conversationId` TEXT,
+                        `reportedContent` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `userExplanation` TEXT,
+                        `timestampMs` INTEGER NOT NULL,
+                        `timestampIso` TEXT NOT NULL,
+                        `appVersion` TEXT NOT NULL,
+                        `providerId` TEXT,
+                        `providerName` TEXT,
+                        `modelId` TEXT,
+                        `submissionStatus` TEXT NOT NULL,
+                        `endpointUsed` TEXT,
+                        `errorMessage` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_content_reports_messageId` ON `content_reports` (`messageId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_content_reports_timestampMs` ON `content_reports` (`timestampMs`)")
+            }
+        }
+
         fun create(context: Context): HbaDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 HbaDatabase::class.java,
                 "hba_persian_ai.db"
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
 
         fun createInMemory(context: Context): HbaDatabase =

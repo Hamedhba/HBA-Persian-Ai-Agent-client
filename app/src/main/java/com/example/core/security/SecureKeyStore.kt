@@ -23,6 +23,7 @@ interface SecureKeyStore {
     suspend fun deleteApiKey(providerId: String)
     suspend fun hasApiKey(providerId: String): Boolean
     suspend fun listConfiguredProviderIds(): Set<String>
+    suspend fun clearAllKeys()
 }
 
 /**
@@ -68,6 +69,14 @@ class AndroidKeyStoreSecureStorage(context: Context) : SecureKeyStore {
     override suspend fun listConfiguredProviderIds(): Set<String> = withContext(Dispatchers.IO) {
         mutex.withLock {
             readEncryptedMap().keys.toSet()
+        }
+    }
+
+    override suspend fun clearAllKeys() = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (vaultFile.exists()) {
+                vaultFile.delete()
+            }
         }
     }
 
@@ -146,6 +155,10 @@ class InMemorySecureKeyStore : SecureKeyStore {
     override suspend fun hasApiKey(providerId: String): Boolean = !store[providerId].isNullOrBlank()
 
     override suspend fun listConfiguredProviderIds(): Set<String> = store.keys.toSet()
+
+    override suspend fun clearAllKeys() {
+        store.clear()
+    }
 }
 
 object ApiKeyMasker {

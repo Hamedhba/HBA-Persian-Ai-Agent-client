@@ -42,6 +42,7 @@ class SettingsRepository(private val context: Context) {
         val CUSTOM_SEARCH_URL = stringPreferencesKey("custom_search_url")
         val AUTO_SELECT_REASONING_MODEL = booleanPreferencesKey("auto_select_reasoning_model")
         val ALWAYS_INCLUDE_CURRENT_TIME = booleanPreferencesKey("always_include_current_time")
+        val REPORT_ENDPOINT_URL = stringPreferencesKey("report_endpoint_url")
         val AGENT_SYSTEM_PROMPT = stringPreferencesKey("agent_system_prompt")
         val AGENT_CUSTOM_INSTRUCTIONS = stringPreferencesKey("agent_custom_instructions")
         val AGENT_MAX_ITERATIONS = intPreferencesKey("agent_max_iterations")
@@ -74,6 +75,7 @@ class SettingsRepository(private val context: Context) {
             customSearchUrl = prefs[Keys.CUSTOM_SEARCH_URL] ?: "",
             autoSelectReasoningModel = prefs[Keys.AUTO_SELECT_REASONING_MODEL] ?: false,
             alwaysIncludeCurrentTime = prefs[Keys.ALWAYS_INCLUDE_CURRENT_TIME] ?: false,
+            reportEndpointUrl = prefs[Keys.REPORT_ENDPOINT_URL] ?: "",
             agentSettings = AgentSettings(
                 systemPrompt = prefs[Keys.AGENT_SYSTEM_PROMPT] ?: defaultAgent.systemPrompt,
                 customInstructions = prefs[Keys.AGENT_CUSTOM_INSTRUCTIONS] ?: "",
@@ -143,6 +145,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun updateAlwaysIncludeCurrentTime(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.ALWAYS_INCLUDE_CURRENT_TIME] = enabled }
+    }
+
+    suspend fun updateReportEndpointUrl(url: String) {
+        context.settingsDataStore.edit { it[Keys.REPORT_ENDPOINT_URL] = url.trim() }
+    }
+
+    suspend fun resetAllPreferences() {
+        context.settingsDataStore.edit { it.clear() }
     }
 
     suspend fun updateAgentSettings(agentSettings: AgentSettings) {

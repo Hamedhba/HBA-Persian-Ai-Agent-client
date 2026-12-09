@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Key
@@ -137,6 +138,11 @@ import com.example.ui.PendingToolApproval
 import com.example.ui.components.BidiMarkdownView
 import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.EmeraldHealthy
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.domain.model.ReportCategory
+import com.example.localization.LocalComplianceStrings
+import com.example.ui.components.ReportContentDialog
+import com.example.ui.components.ReportDialogState
 import com.example.ui.theme.GoldAccent
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.ObsidianBlack
@@ -189,6 +195,9 @@ fun ChatScreen(
     onToggleIncludeCurrentTime: () -> Unit = {},
     onRetryWebSearch: (ChatMessage) -> Unit = {},
     onShowBanner: (String) -> Unit = {},
+    reportDialogState: ReportDialogState = ReportDialogState.Idle,
+    onSubmitContentReport: (ChatMessage, ReportCategory, String?) -> Unit = { _, _, _ -> },
+    onResetReportDialog: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -208,6 +217,7 @@ fun ChatScreen(
     var renameBuffer by remember { mutableStateOf("") }
     var movingToProject by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var reportingMessage by remember { mutableStateOf<ChatMessage?>(null) }
 
     val activeProviderId = activeConversation?.providerId ?: settings.defaultProviderId
     val activeModelId = activeConversation?.modelId ?: settings.defaultModelId
@@ -445,6 +455,10 @@ fun ChatScreen(
                             },
                             onRegenerate = onRegenerate,
                             onRetrySearch = { onRetryWebSearch(msg) },
+                            onReport = {
+                                onResetReportDialog()
+                                reportingMessage = msg
+                            },
                         )
                     }
                 }
@@ -1282,6 +1296,24 @@ fun ChatScreen(
             },
         )
     }
+
+    reportingMessage?.let { targetMsg ->
+        ReportContentDialog(
+            message = targetMsg,
+            submissionState = reportDialogState,
+            onDismiss = {
+                onResetReportDialog()
+                reportingMessage = null
+            },
+            onSubmit = { category, note ->
+                onSubmitContentReport(targetMsg, category, note)
+            },
+            onRetry = { category, note ->
+                onSubmitContentReport(targetMsg, category, note)
+            },
+            onShowBanner = onShowBanner,
+        )
+    }
 }
 
 @Composable
@@ -1361,8 +1393,10 @@ private fun ChatMessageBubble(
     onEdit: () -> Unit,
     onRegenerate: () -> Unit,
     onRetrySearch: () -> Unit = {},
+    onReport: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
+    val cStrings = LocalComplianceStrings.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var showReasoning by remember { mutableStateOf(false) }
@@ -1745,7 +1779,7 @@ private fun ChatMessageBubble(
                             Spacer(modifier = Modifier.width(1.dp))
                         }
 
-                        Row {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(
                                 onClick = { clipboard.setText(AnnotatedString(message.content)) },
                                 modifier = Modifier.size(34.dp),
@@ -1759,12 +1793,29 @@ private fun ChatMessageBubble(
                                 ) {
                                     Icon(Icons.Outlined.Edit, contentDescription = strings.editAndResend, modifier = Modifier.size(16.dp))
                                 }
-                            } else if (isLastAssistant) {
-                                IconButton(
-                                    onClick = onRegenerate,
-                                    modifier = Modifier.size(34.dp),
-                                ) {
-                                    Icon(Icons.Outlined.Refresh, contentDescription = if (message.isError) strings.retry else strings.regenerate, modifier = Modifier.size(16.dp))
+                            } else {
+                                if (isLastAssistant) {
+                                    IconButton(
+                                        onClick = onRegenerate,
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.Refresh, contentDescription = if (message.isError) strings.retry else strings.regenerate, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                if (message.role == MessageRole.ASSISTANT && !message.isError) {
+                                    IconButton(
+                                        onClick = onReport,
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("report_message_button_${message.id}"),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Flag,
+                                            contentDescription = cStrings.reportActionLabel,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

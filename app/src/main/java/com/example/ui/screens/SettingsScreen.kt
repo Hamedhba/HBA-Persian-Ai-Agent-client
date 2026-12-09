@@ -27,8 +27,6 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DeleteForever
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
@@ -39,10 +37,7 @@ import androidx.compose.material.icons.outlined.ModelTraining
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Route
-import androidx.compose.material.icons.outlined.Upload
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,13 +46,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -82,6 +75,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.domain.model.AppSettings
+import com.example.domain.model.Conversation
+import com.example.domain.model.LocalStorageSummary
 import com.example.domain.model.RoutingStrategy
 import com.example.localization.AppLanguage
 import com.example.localization.EnglishStrings
@@ -112,13 +107,22 @@ fun SettingsScreen(
     onOpenSearchSettings: () -> Unit = {},
     onUpdateAutoSelectReasoningModel: (Boolean) -> Unit = {},
     onUpdateAlwaysIncludeCurrentTime: (Boolean) -> Unit = {},
+    conversations: List<Conversation> = emptyList(),
+    storageSummary: LocalStorageSummary = LocalStorageSummary(),
+    isCleaningData: Boolean = false,
+    onOpenPrivacyPolicy: () -> Unit = {},
+    onClearIndividualConversation: (String, Boolean) -> Unit = { _, _ -> },
+    onDeleteLocalFilesAndAttachments: () -> Unit = {},
+    onClearCachedData: () -> Unit = {},
+    onResetPreferences: () -> Unit = {},
+    onRemoveSavedApiKeys: () -> Unit = {},
+    onClearAllLocalApplicationData: () -> Unit = {},
+    onSaveReportEndpointUrl: (String) -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-
-    var confirmDeleteAll by remember { mutableStateOf(false) }
 
     var markdownEnabled by remember(settings.markdownEnabled) { mutableStateOf(settings.markdownEnabled) }
     var maxContext by remember(settings.maxContextMessages) { mutableIntStateOf(settings.maxContextMessages) }
@@ -371,37 +375,26 @@ fun SettingsScreen(
                 }
             }
 
-            // Data Management
+            // Data & Privacy (index 5 - preserves About card at index 6)
             item {
-                SettingsCard(title = strings.dataManagement) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { exportLauncher.launch("hba_persian_ai_chats.json") },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Outlined.Download, null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.exportAllChats)
-                        }
-                        OutlinedButton(
-                            onClick = { importLauncher.launch(arrayOf("application/json")) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Outlined.Upload, null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.importChats)
-                        }
-                        OutlinedButton(
-                            onClick = { confirmDeleteAll = true },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Icon(Icons.Outlined.DeleteForever, null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.deleteAllConversations)
-                        }
-                    }
-                }
+                DataAndPrivacyCard(
+                    conversations = conversations,
+                    storageSummary = storageSummary,
+                    reportEndpointUrl = settings.reportEndpointUrl,
+                    isCleaningData = isCleaningData,
+                    onExportAllJsonClick = { exportLauncher.launch("hba_persian_ai_chats.json") },
+                    onImportJsonClick = { importLauncher.launch(arrayOf("application/json")) },
+                    onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+                    onClearIndividualConversation = onClearIndividualConversation,
+                    onClearAllChatHistory = onDeleteAllConversations,
+                    onDeleteLocalFilesAndAttachments = onDeleteLocalFilesAndAttachments,
+                    onClearCachedData = onClearCachedData,
+                    onResetPreferences = onResetPreferences,
+                    onRemoveSavedApiKeys = onRemoveSavedApiKeys,
+                    onClearAllLocalApplicationData = onClearAllLocalApplicationData,
+                    onSaveReportEndpointUrl = onSaveReportEndpointUrl,
+                    onShowMessage = onShowMessage,
+                )
             }
 
             // About (English only with Hamed Bazargani credit & email)
@@ -505,26 +498,6 @@ fun SettingsScreen(
 
             item { Spacer(modifier = Modifier.height(24.dp)) }
         }
-    }
-
-    if (confirmDeleteAll) {
-        AlertDialog(
-            onDismissRequest = { confirmDeleteAll = false },
-            title = { Text(strings.deleteAllConversations) },
-            text = { Text(strings.confirmDeleteAll) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteAllConversations()
-                        confirmDeleteAll = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                ) { Text(strings.delete) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDeleteAll = false }) { Text(strings.cancel) }
-            },
-        )
     }
 }
 

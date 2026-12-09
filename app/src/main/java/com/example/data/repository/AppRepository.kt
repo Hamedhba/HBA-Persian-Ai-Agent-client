@@ -28,6 +28,12 @@ import com.example.providers.BuiltInProviders
 import com.example.providers.ProviderFactory
 import com.example.providers.interfaces.TestConnectionResult
 import com.example.reasoning.ReasoningCapabilityManager
+import com.example.data.local.LocalDataManagementService
+import com.example.domain.model.ContentReport
+import com.example.domain.model.LocalStorageSummary
+import com.example.domain.model.ReportCategory
+import com.example.domain.model.ReportSubmissionResult
+import com.example.reporting.ContentReportService
 import com.example.routing.SmartProviderRouter
 import com.example.search.SearchEngineSelector
 import com.example.search.SearchKeyStorage
@@ -48,6 +54,8 @@ class AppRepository(
     val webSearchManager: WebSearchManager = WebSearchManager(secureKeyStore, searchEngineSelector),
     val reasoningManager: ReasoningCapabilityManager = ReasoningCapabilityManager(),
     val deviceTimeService: DeviceTimeService = DeviceTimeService(),
+    val contentReportService: ContentReportService = ContentReportService(dao),
+    private val localDataManagementService: LocalDataManagementService? = null,
 ) {
     val projectsFlow: Flow<List<Project>> =
         dao.observeProjects().map { list -> list.map { it.toDomain() } }
@@ -66,6 +74,9 @@ class AppRepository(
 
     val agentLogsFlow: Flow<List<AgentLogEntry>> =
         dao.observeAgentLogs().map { list -> list.map { it.toDomain() } }
+
+    val contentReportsFlow: Flow<List<ContentReport>> =
+        dao.observeContentReports().map { list -> list.map { it.toDomain() } }
 
     val customToolsFlow: Flow<List<AgentToolDefinition>> =
         dao.observeCustomTools().map { list ->
@@ -163,15 +174,28 @@ class AppRepository(
     }
 
     suspend fun deleteConversation(id: String) {
-        dao.deleteConversation(id)
+        if (localDataManagementService != null) {
+            localDataManagementService.clearIndividualConversation(id, deleteConversationRow = true)
+        } else {
+            dao.deleteConversation(id)
+        }
     }
 
     suspend fun clearConversationMessages(id: String) {
-        dao.clearConversationMessages(id)
+        if (localDataManagementService != null) {
+            localDataManagementService.clearIndividualConversation(id, deleteConversationRow = false)
+        } else {
+            dao.clearConversationMessages(id)
+        }
     }
 
     suspend fun deleteAllConversations() {
-        dao.deleteAllConversations()
+        if (localDataManagementService != null) {
+            localDataManagementService.clearAllChatHistory()
+        } else {
+            dao.deleteAllConversations()
+            dao.clearAgentLogs()
+        }
     }
 
     suspend fun upsertMessage(message: ChatMessage) {
@@ -422,15 +446,79 @@ class AppRepository(
         }
         return bundle.conversations.size
     }
+
+    // --- Compliance: Reporting & Local Data Management ---
+    suspend fun submitContentReport(
+        message: ChatMessage,
+        category: ReportCategory,
+        userExplanation: String?,
+        endpointUrl: String,
+    ): ReportSubmissionResult = contentReportService.submitReport(
+        message = message,
+        category = category,
+        userExplanation = userExplanation,
+        endpointUrl = endpointUrl,
+    )
+
+    suspend fun inspectLocalStorageSummary(): LocalStorageSummary =
+        localDataManagementService?.inspectStorageSummary() ?: LocalStorageSummary(
+            conversationCount = dao.getAllConversationsOnce().size,
+            projectCount = dao.getProjectsOnce().size,
+            savedKeyCount = secureKeyStore.listConfiguredProviderIds().size,
+            savedReportCount = dao.getContentReportsOnce().size,
+        )
+
+    suspend fun deleteLocallyStoredFilesAndAttachments() {
+        localDataManagementService?.deleteLocallyStoredFilesAndAttachments()
+    }
+
+    suspend fun clearCachedData() {
+        localDataManagementService?.clearCachedData()
+    }
+
+    suspend fun resetApplicationPreferences() {
+        settingsRepository.resetAllPreferences()
+    }
+
+    suspend fun removeSavedApiKeysAndCredentials() {
+        secureKeyStore.clearAllKeys()
+    }
+
+    suspend fun clearAllLocalApplicationData() {
+        if (localDataManagementService != null) {
+            localDataManagementService.clearAllLocalApplicationData {
+                initializeDefaultsIfNeeded()
+            }
+        } else {
+            dao.deleteAllConversations()
+            dao.deleteAllProjects()
+            dao.clearUsageRecords()
+            dao.clearAgentLogs()
+            dao.clearCustomTools()
+            dao.clearContentReports()
+            dao.deleteAllModels()
+            dao.deleteAllProviders()
+            secureKeyStore.clearAllKeys()
+            settingsRepository.resetAllPreferences()
+            initializeDefaultsIfNeeded()
+        }
+    }
 }
 
 class AppContainer(context: Context) {
     val database: HbaDatabase = HbaDatabase.create(context)
     val secureKeyStore: SecureKeyStore = AndroidKeyStoreSecureStorage(context)
     val settingsRepository: SettingsRepository = SettingsRepository(context)
+    val localDataManagementService: LocalDataManagementService = LocalDataManagementService(
+        context = context,
+        dao = database.appDao(),
+        secureKeyStore = secureKeyStore,
+        settingsRepository = settingsRepository,
+    )
     val repository: AppRepository = AppRepository(
         dao = database.appDao(),
         secureKeyStore = secureKeyStore,
         settingsRepository = settingsRepository,
+        localDataManagementService = localDataManagementService,
     )
 }

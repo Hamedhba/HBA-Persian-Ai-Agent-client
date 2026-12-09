@@ -27,6 +27,9 @@ import com.example.domain.model.ToolExecutionRecord
 import com.example.domain.model.ToolExecutionStatus
 import com.example.domain.model.UsageMetrics
 import com.example.domain.model.UsageRecord
+import com.example.domain.model.ContentReport
+import com.example.domain.model.ReportCategory
+import com.example.domain.model.ReportSubmissionStatus
 import com.example.domain.model.WebSearchMetadata
 import org.json.JSONArray
 import org.json.JSONObject
@@ -156,6 +159,25 @@ data class CustomToolEntity(
     val description: String,
     val webhookUrl: String,
     val parametersJsonSchema: String,
+)
+
+@Entity(tableName = "content_reports", indices = [Index("messageId"), Index("timestampMs")])
+data class ContentReportEntity(
+    @PrimaryKey val id: String,
+    val messageId: String,
+    val conversationId: String?,
+    val reportedContent: String,
+    val category: String,
+    val userExplanation: String?,
+    val timestampMs: Long,
+    val timestampIso: String,
+    val appVersion: String,
+    val providerId: String?,
+    val providerName: String?,
+    val modelId: String?,
+    val submissionStatus: String,
+    val endpointUsed: String?,
+    val errorMessage: String?,
 )
 
 object EntityMappers {
@@ -362,6 +384,43 @@ object EntityMappers {
         outputSummary = outputSummary,
         durationMs = durationMs,
         timestampMs = timestampMs,
+    )
+
+    fun ContentReportEntity.toDomain() = ContentReport(
+        id = id,
+        messageId = messageId,
+        conversationId = conversationId,
+        reportedContent = reportedContent,
+        category = runCatching { ReportCategory.valueOf(category) }.getOrDefault(ReportCategory.OTHER),
+        userExplanation = userExplanation,
+        timestampMs = timestampMs,
+        timestampIso = timestampIso,
+        appVersion = appVersion,
+        providerId = providerId,
+        providerName = providerName,
+        modelId = modelId,
+        submissionStatus = runCatching { ReportSubmissionStatus.valueOf(submissionStatus) }
+            .getOrDefault(ReportSubmissionStatus.LOCAL_ONLY_NO_BACKEND),
+        endpointUsed = endpointUsed,
+        errorMessage = errorMessage,
+    )
+
+    fun ContentReport.toEntity() = ContentReportEntity(
+        id = id,
+        messageId = messageId,
+        conversationId = conversationId,
+        reportedContent = reportedContent,
+        category = category.name,
+        userExplanation = userExplanation,
+        timestampMs = timestampMs,
+        timestampIso = timestampIso,
+        appVersion = appVersion,
+        providerId = providerId,
+        providerName = providerName,
+        modelId = modelId,
+        submissionStatus = submissionStatus.name,
+        endpointUsed = endpointUsed,
+        errorMessage = errorMessage,
     )
 
     private fun encodeAttachments(list: List<MessageAttachment>): String {

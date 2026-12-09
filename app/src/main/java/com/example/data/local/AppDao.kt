@@ -176,4 +176,32 @@ interface AppDao {
 
     @Query("DELETE FROM custom_tools WHERE name = :name")
     suspend fun deleteCustomTool(name: String)
+
+    @Query("DELETE FROM custom_tools")
+    suspend fun clearCustomTools()
+
+    @Query("DELETE FROM projects")
+    suspend fun deleteAllProjects()
+
+    @Query("DELETE FROM providers")
+    suspend fun deleteAllProviders()
+
+    @Query("DELETE FROM models")
+    suspend fun deleteAllModels()
+
+    // Content Reports
+    @Query("SELECT * FROM content_reports ORDER BY timestampMs DESC")
+    fun observeContentReports(): Flow<List<ContentReportEntity>>
+
+    @Query("SELECT * FROM content_reports ORDER BY timestampMs DESC")
+    suspend fun getContentReportsOnce(): List<ContentReportEntity>
+
+    @Query("SELECT * FROM content_reports WHERE messageId = :messageId AND category = :category LIMIT 1")
+    suspend fun findContentReport(messageId: String, category: String): ContentReportEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertContentReport(report: ContentReportEntity)
+
+    @Query("DELETE FROM content_reports")
+    suspend fun clearContentReports()
 }

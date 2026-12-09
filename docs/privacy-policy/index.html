@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — HBA Persian AI Chat</title>
+  <meta name="description" content="Official bilingual (English &amp; Persian) Privacy Policy for HBA Persian AI Chat (HBA Persian AI Agent, package com.hba.persianai.chat)." />
+  <style>
+    :root {
+      --bg: #faf8f4;
+      --surface: #ffffff;
+      --surface-alt: #f3efe6;
+      --text: #141414;
+      --muted: #57534a;
+      --border: #e3dac6;
+      --gold: #b88b14;
+      --gold-soft: rgba(212, 175, 55, 0.16);
+      --obsidian: #090909;
+      --gold-bright: #d4af37;
+    }
+    html[data-theme="dark"] {
+      --bg: #090909;
+      --surface: #141414;
+      --surface-alt: #1b1a16;
+      --text: #f5f2ea;
+      --muted: #b9b19f;
+      --border: #2f2a1f;
+      --gold: #d4af37;
+      --gold-soft: rgba(212, 175, 55, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Vazirmatn", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+    header {
+      background: var(--obsidian);
+      color: #f5f2ea;
+      border-bottom: 2px solid var(--gold-bright);
+      padding: 20px 16px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+    .header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      color: var(--gold-bright);
+      letter-spacing: 0.2px;
+    }
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 0.9rem;
+      color: #cfcabd;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    button.pill {
+      appearance: none;
+      border: 1px solid var(--gold-bright);
+      background: transparent;
+      color: #f5f2ea;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.pill.active {
+      background: var(--gold-bright);
+      color: #090909;
+    }
+    main {
+      padding: 24px 0 48px;
+    }
+    .notice {
+      background: var(--gold-soft);
+      border: 1px solid var(--gold);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+    .notice strong { color: var(--gold); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1.12rem;
+      color: var(--gold);
+    }
+    .card p, .card ul {
+      margin: 0 0 10px;
+      color: var(--text);
+    }
+    .card ul {
+      padding-inline-start: 22px;
+    }
+    .card li { margin-bottom: 6px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--surface-alt);
+      padding: 2px 6px;
+      border-radius: 6px;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+    a { color: var(--gold); font-weight: 600; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .meta {
+      font-size: 0.9rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    [data-lang] { display: none; }
+    html[lang="en"] [data-lang="en"] { display: block; }
+    html[lang="fa"] [data-lang="fa"] { display: block; }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 20px 16px 36px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container header-inner">
+      <div class="brand">
+        <h1>HBA Persian AI Chat</h1>
+        <p>HBA Persian AI Agent • <code>com.hba.persianai.chat</code></p>
+      </div>
+      <div class="controls" role="group" aria-label="Language and Theme Controls">
+        <button id="btn-en" class="pill active" type="button" onclick="setLanguage('en')">English (LTR)</button>
+        <button id="btn-fa" class="pill" type="button" onclick="setLanguage('fa')">فارسی (RTL)</button>
+        <button id="btn-theme" class="pill" type="button" onclick="toggleTheme()">Theme: Light / Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ENGLISH VERSION -->
+    <article data-lang="en" lang="en" dir="ltr">
+      <p class="meta">Effective Date: December 8, 2026 • App Version 1.0 • Package: <code>com.hba.persianai.chat</code></p>
+
+      <div class="notice">
+        <strong>No Account System:</strong> HBA Persian AI Chat does not require registration, login, user accounts, or user profiles. All conversations, attachments, preferences, and encrypted API keys stay on your device unless you actively send a prompt, file, or web search request to an external AI provider or search engine you selected.
+      </div>
+
+      <section class="card">
+        <h2>A. Application Information</h2>
+        <ul>
+          <li><strong>Application Name:</strong> HBA Persian AI Chat (Project: HBA Persian AI Agent)</li>
+          <li><strong>Android Package ID:</strong> <code>com.hba.persianai.chat</code></li>
+          <li><strong>Purpose:</strong> A native Android multi-provider AI chat client, bilingual English/Persian (RTL/LTR) assistant, document and image attachment analyzer, modular web search client, and configurable tool-calling AI agent.</li>
+          <li><strong>Developer &amp; Publisher:</strong> Hamed Bazargani</li>
+          <li><strong>Contact Email:</strong> <a href="mailto:Hamed.bazargani@gmail.com">Hamed.bazargani@gmail.com</a></li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>B. Data Collection &amp; Processing</h2>
+        <ul>
+          <li><strong>Accounts &amp; Login:</strong> None. There is no user registration, sign-in flow, password database, or authentication server.</li>
+          <li><strong>Analytics, Ads &amp; Crash Trackers:</strong> None. The application includes zero advertising SDKs, zero third-party analytics trackers, and zero automated crash-reporting SDKs.</li>
+          <li><strong>User-Provided Content (Processed Locally &amp; Sent on Request):</strong> Chat prompts, conversation titles, project folders, attached images and documents (<code>PDF</code>, <code>DOCX</code>, <code>XLSX</code>, <code>CSV</code>, <code>JSON</code>, <code>XML</code>, <code>TXT</code>, source code), custom provider URLs, and web search queries are stored locally and transmitted only when you initiate an AI turn or web search.</li>
+          <li><strong>Device Clock Context (Optional, Default OFF):</strong> Only when you enable it, the app reads your device's local date, time, IANA timezone ID, UTC offset, DST flag, locale tag, and Iranian Jalali date at send-time and appends that metadata to the prompt context.</li>
+          <li><strong>IP Addresses &amp; Network Metadata:</strong> The developer does not operate a backend server or collect your IP address. When your device connects directly via HTTPS to an external AI provider, search engine, or optional custom webhook, that external service receives your IP address and standard HTTP request headers.</li>
+          <li><strong>In-App AI Content Reports:</strong> When you report an inappropriate AI response inside chat, the app captures only the reported response text, conversation ID (if any), timestamp, selected category, optional user explanation, application version, and AI provider/model ID—without unnecessary personal data.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>C. AI Providers and External Services</h2>
+        <p>Prompts, extracted or attached documents/images, and search queries leave your device directly to the third-party services you choose:</p>
+        <ul>
+          <li><strong>AI Providers:</strong> OpenAI, Anthropic Claude, Google Gemini, DeepSeek, OpenRouter, 9Router, Groq, Mistral AI, xAI / Grok, Together AI, Fireworks AI, Cohere, Perplexity, local Ollama / LM Studio instances, and user-added OpenAI-compatible endpoints.</li>
+          <li><strong>Web Search Providers (when Web Search is enabled):</strong> Tavily, Brave Search, Exa, Serper, Google Custom Search, Bing Search, SerpAPI, Perplexity Search, DuckDuckGo (Instant Answer API), native AI provider search, or a custom HTTPS search URL, plus optional readable page-excerpt fetching for top search URLs.</li>
+          <li><strong>Agent Tools &amp; Optional Moderation Endpoint:</strong> Custom HTTPS webhooks, the HTTPS Request tool, and an optional user-configured HTTPS moderation report endpoint transmit only when enabled and triggered by you.</li>
+        </ul>
+        <p>Every external AI provider or search engine handles and may retain your submitted prompts, files, images, and queries under its own privacy policy and terms of service.</p>
+      </section>
+
+      <section class="card">
+        <h2>D. Local Storage</h2>
+        <ul>
+          <li><strong>Room SQLite Database (<code>hba_persian_ai.db</code>):</strong> Stores projects, conversations, messages, attachment metadata/text, search citations, reasoning metadata, device time badges, provider profiles, models, token/cost usage records, agent execution logs, custom webhook tools, and saved content reports.</li>
+          <li><strong>Jetpack DataStore (<code>hba_settings</code>):</strong> Stores language, theme, routing preferences, chat defaults, search preferences, and agent preferences.</li>
+          <li><strong>Encrypted Secret Vault (<code>hba_secure_vault.enc</code>):</strong> Stores AI provider API keys and search credentials encrypted with Android Keystore <code>AES-256-GCM</code>.</li>
+          <li><strong>Attachments &amp; Caches:</strong> Camera photos are temporarily saved in app-private cache (<code>cache/captures/</code>), downloaded or cached visuals in app cache directories, and Android cloud auto-backup is disabled (<code>android:allowBackup="false"</code>).</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>E. Data Security</h2>
+        <ul>
+          <li><strong>HTTPS Enforcement:</strong> Global <code>network_security_config.xml</code> blocks cleartext HTTP to all remote servers (cleartext is permitted solely for local loopback addresses <code>localhost</code>, <code>127.0.0.1</code>, and <code>10.0.2.2</code>).</li>
+          <li><strong>Encrypted Credentials:</strong> API keys are encrypted at rest via Android Keystore <code>AES-256-GCM</code>, masked in UI controls, redacted from request logs, and never stored in plain <code>SharedPreferences</code>.</li>
+          <li><strong>Least-Privilege Permissions:</strong> Only <code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code> are declared in the Android manifest. Media and documents use Android's zero-permission Photo Picker, Storage Access Framework, and <code>FileProvider</code>.</li>
+          <li><strong>Security Scope:</strong> Local protection relies on Android OS app sandboxing and Keystore isolation; no client app can guarantee security on a rooted or OS-compromised device.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>F. Data Retention</h2>
+        <ul>
+          <li><strong>On-Device Data:</strong> Conversations, projects, preferences, logs, reports, and encrypted API keys remain on your device until you clear them in <strong>Settings &rarr; Data &amp; Privacy</strong> or uninstall the app.</li>
+          <li><strong>Caches:</strong> Temporary camera captures and image caches stay in app cache until cleared via <strong>Data &amp; Privacy</strong> or Android system settings.</li>
+          <li><strong>Third-Party Data:</strong> Clearing local chats or app data removes data only from this device. It does <strong>not</strong> delete prompts, attachments, or queries already transmitted to third-party AI providers or search APIs.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>G. User Rights &amp; Controls</h2>
+        <p>Without needing an account or support ticket, you can directly inside <strong>Settings &rarr; Data &amp; Privacy</strong>:</p>
+        <ul>
+          <li>Clear or delete any individual conversation and its local attachments</li>
+          <li>Clear all local chat history</li>
+          <li>Delete locally stored files and attachments while keeping text messages</li>
+          <li>Clear temporary cached data</li>
+          <li>Reset application preferences to factory defaults</li>
+          <li>Remove saved AI &amp; search API keys and credentials</li>
+          <li>Erase all local application data cleanly</li>
+          <li>Export or import conversations in JSON format</li>
+          <li>Contact the developer at <a href="mailto:Hamed.bazargani@gmail.com">Hamed.bazargani@gmail.com</a> for any privacy questions</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>H. Children and Age Restrictions</h2>
+        <p>HBA Persian AI Chat is intended for general audiences aged 13 and older (or the minimum digital consent age required by applicable law). It is not directed to children under 13 and does not knowingly collect personal information from children. Because external AI models generate open-ended responses, users can report inappropriate content directly inside any chat response.</p>
+      </section>
+
+      <section class="card">
+        <h2>I. Policy Updates</h2>
+        <p>If this Privacy Policy changes, the updated effective date and text will be published inside the app (<strong>Settings &rarr; Data &amp; Privacy &rarr; Privacy Policy</strong>) and in the repository's public <code>/privacy-policy</code> webpage.</p>
+      </section>
+
+      <section class="card">
+        <h2>J. Contact Information</h2>
+        <p>For questions, concerns, or privacy inquiries regarding HBA Persian AI Chat:</p>
+        <ul>
+          <li><strong>Developer:</strong> Hamed Bazargani</li>
+          <li><strong>Email:</strong> <a href="mailto:Hamed.bazargani@gmail.com">Hamed.bazargani@gmail.com</a></li>
+        </ul>
+      </section>
+    </article>
+
+    <!-- PERSIAN VERSION -->
+    <article data-lang="fa" lang="fa" dir="rtl">
+      <p class="meta">تاریخ اجرا: ۸ دسامبر ۲۰۲۶ • نسخه ۱.۰ • شناسه بسته: <code>com.hba.persianai.chat</code></p>
+
+      <div class="notice">
+        <strong>بدون سیستم حساب کاربری:</strong> اپلیکیشن HBA Persian AI Chat هیچ‌گونه ثبت‌نام، ورود، حساب کاربری یا پروفایل کاربری ندارد. تمام گفتگوها، فایل‌های پیوست، تنظیمات و کلیدهای رمزنگاری‌شده فقط روی دستگاه شما ذخیره می‌شوند، مگر زمانی که پیامی را به یک ارائه‌دهنده هوش مصنوعی یا موتور جستجوی خارجی انتخابی خود ارسال کنید.
+      </div>
+
+      <section class="card">
+        <h2>الف) اطلاعات برنامه</h2>
+        <ul>
+          <li><strong>نام برنامه:</strong> چت هوش مصنوعی فارسی HBA (پروژه: HBA Persian AI Agent)</li>
+          <li><strong>شناسه بسته اندروید:</strong> <code>com.hba.persianai.chat</code></li>
+          <li><strong>کاربرد:</strong> کلاینت بومی اندروید چندارائه‌دهنده هوش مصنوعی با پشتیبانی کامل فارسی و انگلیسی (RTL/LTR)، تحلیل تصاویر و اسناد، جستجوی وب ماژولار و موتور عامل هوشمند قابل تنظیم.</li>
+          <li><strong>توسعه‌دهنده و ناشر:</strong> حامد بازرگانی (Hamed Bazargani)</li>
+          <li><strong>ایمیل تماس حریم خصوصی:</strong> <a href="mailto:Hamed.bazargani@gmail.com">Hamed.bazargani@gmail.com</a></li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>ب) جمع‌آوری و پردازش داده‌ها</h2>
+        <ul>
+          <li><strong>حساب کاربری و ورود:</strong> وجود ندارد. برنامه هیچ فرم ثبت‌نام، ورود، رمز عبور یا سرور احراز هویت ندارد.</li>
+          <li><strong>آنالیتیکس، تبلیغات و گزارش خطای خودکار:</strong> وجود ندارد. هیچ SDK تبلیغاتی، ابزار ردیابی شخص ثالث یا ارسال خودکار گزارش خرابی در برنامه گنجانده نشده است.</li>
+          <li><strong>محتوای ارسالی کاربر:</strong> پیام‌ها، عنوان گفتگوها، پروژه‌ها، تصاویر و اسناد پیوست‌شده (<code>PDF</code>، <code>DOCX</code>، <code>XLSX</code>، <code>CSV</code>، <code>JSON</code>، <code>XML</code>، <code>TXT</code>، کد منبع)، تنظیمات ارائه‌دهنده و عبارت‌های جستجو روی دستگاه پردازش شده و فقط هنگام ارسال درخواست شما فرستاده می‌شوند.</li>
+          <li><strong>اطلاعات ساعت و تاریخ دستگاه (اختیاری، پیش‌فرض خاموش):</strong> فقط در صورت روشن کردن توسط شما، تاریخ میلادی/شمسی، ساعت محلی، منطقه زمانی IANA، اختلاف UTC و زبان دستگاه در لحظه ارسال به متن درخواست اضافه می‌شود.</li>
+          <li><strong>نشانی IP و اطلاعات شبکه:</strong> توسعه‌دهنده سرور مرکزی برای ذخیره IP شما ندارد؛ اما ارتباط مستقیم HTTPS از دستگاه با ارائه‌دهنده هوش مصنوعی یا موتور جستجوی انتخابی، به‌طور طبیعی IP و هدرهای استاندارد شبکه را به همان سرویس خارجی منتقل می‌کند.</li>
+          <li><strong>گزارش محتوای نامناسب هوش مصنوعی:</strong> هنگام گزارش یک پاسخ، تنها متن پاسخ، شناسه گفتگو (در صورت وجود)، زمان، دسته‌بندی، توضیح اختیاری، نسخه برنامه و شناسه ارائه‌دهنده/مدل ثبت می‌شود و اطلاعات شخصی غیرضروری جمع‌آوری نمی‌گردد.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>ج) ارائه‌دهندگان هوش مصنوعی و سرویس‌های خارجی</h2>
+        <p>پیام‌ها، فایل‌ها/تصاویر پیوست و جستجوهای وب مستقیماً از دستگاه به سرویس‌هایی ارسال می‌شوند که خودتان انتخاب کرده‌اید:</p>
+        <ul>
+          <li><strong>ارائه‌دهندگان هوش مصنوعی:</strong> OpenAI، Anthropic Claude، Google Gemini، DeepSeek، OpenRouter، 9Router، Groq، Mistral AI، xAI / Grok، Together AI، Fireworks AI، Cohere، Perplexity، سرور محلی Ollama / LM Studio و نشانی‌های سفارشی سازگار با OpenAI.</li>
+          <li><strong>موتورهای جستجوی وب (در صورت فعال بودن جستجوی وب):</strong> Tavily، Brave Search، Exa، Serper، Google Custom Search، Bing Search، SerpAPI، Perplexity Search، DuckDuckGo، جستجوی بومی ارائه‌دهنده یا نشانی HTTPS سفارشی، همراه با دریافت اختیاری متن خلاصه صفحات نتایج برتر.</li>
+          <li><strong>ابزارهای عامل و سرور گزارش اختیاری:</strong> ابزار درخواست HTTPS، وب‌هوک‌های سفارشی و سرور گزارش محتوا (در صورت تنظیم نشانی HTTPS توسط کاربر) فقط هنگام اجرا یا ارسال توسط شما داده ارسال می‌کنند.</li>
+        </ul>
+        <p>هر سرویس خارجی داده‌های ارسالی شما را مطابق سیاست حریم خصوصی و قوانین نگهداری داده خود پردازش و نگهداری می‌کند.</p>
+      </section>
+
+      <section class="card">
+        <h2>د) ذخیره‌سازی محلی</h2>
+        <ul>
+          <li><strong>پایگاه‌داده Room SQLite (<code>hba_persian_ai.db</code>):</strong> نگهداری پروژه‌ها، گفتگوها، پیام‌ها، متادیتا/متن استخراج‌شده پیوست‌ها، استنادهای جستجو، فراداده استدلال و ساعت، ارائه‌دهندگان، مدل‌ها، آمار مصرف، گزارش‌های عامل، ابزارهای سفارشی و گزارش‌های محتوا.</li>
+          <li><strong>Jetpack DataStore (<code>hba_settings</code>):</strong> ذخیره زبان، پوسته، مسیریابی، پیش‌فرض‌های گفتگو، جستجو و تنظیمات عامل.</li>
+          <li><strong>گاوصندوق رمزنگاری‌شده (<code>hba_secure_vault.enc</code>):</strong> ذخیره کلیدهای API ارائه‌دهندگان هوش مصنوعی و موتورهای جستجو با رمزنگاری <code>AES-256-GCM</code> در Android Keystore.</li>
+          <li><strong>پیوست‌ها و فایل‌های موقت:</strong> عکس‌های دوربین در کش خصوصی برنامه (<code>cache/captures/</code>) و کش تصاویر در حافظه کش برنامه نگهداری می‌شوند. پشتیبان‌گیری ابری خودکار اندروید غیرفعال است (<code>android:allowBackup="false"</code>).</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>هـ) امنیت داده‌ها</h2>
+        <ul>
+          <li><strong>الزام HTTPS:</strong> فایل <code>network_security_config.xml</code> ارتباط HTTP غیرامن را برای تمام سرورهای راه دور مسدود کرده است (HTTP فقط برای آدرس‌های محلی <code>localhost</code>، <code>127.0.0.1</code> و <code>10.0.2.2</code> مجاز است).</li>
+          <li><strong>رمزنگاری کلیدها:</strong> کلیدهای محرمانه در Android Keystore با <code>AES-256-GCM</code> رمزنگاری می‌شوند، در رابط کاربری پوشانده می‌شوند و در لاگ‌ها درج نمی‌گردند.</li>
+          <li><strong>کمینه‌سازی مجوزها:</strong> تنها مجوزهای <code>INTERNET</code> و <code>ACCESS_NETWORK_STATE</code> درخواست می‌شوند و انتخاب عکس و فایل با Photo Picker و Storage Access Framework انجام می‌شود.</li>
+          <li><strong>محدودیت امنیتی:</strong> امنیت ذخیره‌سازی محلی متکی بر سندباکس اندروید و Keystore است و در دستگاه‌های روت‌شده یا آسیب‌دیده مصونیت مطلق قابل تضمین نیست.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>و) مدت نگهداری داده‌ها</h2>
+        <ul>
+          <li><strong>داده‌های دستگاه:</strong> گفتگوها، پروژه‌ها، تنظیمات، گزارش‌ها و کلیدهای رمزنگاری‌شده تا زمان حذف در بخش <strong>تنظیمات &larr; مدیریت داده‌ها و حریم خصوصی</strong> یا حذف برنامه روی دستگاه باقی می‌مانند.</li>
+          <li><strong>کش:</strong> عکس‌های موقت دوربین و کش تصاویر تا زمان پاک‌سازی از تنظیمات برنامه یا تنظیمات اندروید باقی می‌مانند.</li>
+          <li><strong>داده‌های سرویس‌های خارجی:</strong> پاک کردن گفتگوها یا کل داده‌های برنامه فقط حافظه همین دستگاه را پاک می‌کند و باعث حذف داده‌هایی که قبلاً به ارائه‌دهندگان هوش مصنوعی یا موتورهای جستجو ارسال شده است نمی‌شود.</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>ز) حقوق و کنترل‌های کاربر</h2>
+        <p>بدون نیاز به حساب کاربری یا مکاتبه، مستقیماً در بخش <strong>تنظیمات &larr; مدیریت داده‌ها و حریم خصوصی</strong> می‌توانید:</p>
+        <ul>
+          <li>یک گفتگوی خاص و پیوست‌های محلی آن را پاک‌سازی یا حذف کنید</li>
+          <li>کل تاریخچه گفتگوها را پاک کنید</li>
+          <li>فایل‌ها و پیوست‌های ذخیره‌شده محلی را بدون حذف متن پیام‌ها پاک کنید</li>
+          <li>داده‌های کش (Cache) را پاک‌سازی نمایید</li>
+          <li>تنظیمات برنامه را به حالت اولیه بازگردانید</li>
+          <li>کلیدهای API و اعتبارنامه‌های ذخیره‌شده را حذف کنید</li>
+          <li>تمام داده‌های محلی برنامه را به‌طور کامل پاک نمایید</li>
+          <li>از گفتگوهای خود خروجی JSON بگیرید یا فایل پشتیبان قبلی را بازیابی کنید</li>
+          <li>برای هرگونه پرسش حریم خصوصی با <a href="mailto:Hamed.bazargani@gmail.com">Hamed.bazargani@gmail.com</a> تماس بگیرید</li>
+        </ul>
+      </section>
+
+      <section class="card">
+        <h2>ح) کودکان و محدودیت سنی</h2>
+        <p>برنامه HBA Persian AI Chat برای کاربران عمومی با سن ۱۳ سال و بالاتر (یا حداقل سن قانونی رضایت دیجیتال در کشور کاربر) ساخته شده است و برای کودکان زیر ۱۳ سال طراحی نشده و آگاهانه اطلاعات کودکان را جمع‌آوری نمی‌کند. با توجه به پاسخ‌دهی آزاد مدل‌های هوش مصنوعی، امکان گزارش محتوای نامناسب مستقیماً در کنار هر پاسخ فراهم است.</p>
+      </section>
+
+      <section class="card">
+        <h2>ط) به‌روزرسانی سیاست حریم خصوصی</h2>
+        <p>در صورت تغییر این سیاست، تاریخ اجرا و متن جدید در صفحه <strong>سیاست حفظ حریم خصوصی</strong> داخل برنامه و در صفحه وب عمومی <code>/privacy-policy</code> منتشر خواهد شد.</p>
+      </section>
+
+      <section class="card">
+        <h2>ی) اطلاعات تماس</h2>
+        <p>برای هرگونه سؤال یا درخواست درباره حریم خصوصی در HBA Persian AI Chat:</p>
+        <ul>
+          <li><strong>توسعه‌دهنده:</strong> حامد بازرگانی (Hamed Bazargani)</li>
+          <li><strong>ایمیل:</strong> <a href="mailto:Hamed.bazargani@gmail.com">Hamed.bazargani@gmail.com</a></li>
+        </ul>
+      </section>
+    </article>
+  </main>
+
+  <footer>
+    HBA Persian AI Chat • Programmed &amp; Developed by Hamed Bazargani • <a href="mailto:Hamed.bazargani@gmail.com">Hamed.bazargani@gmail.com</a>
+  </footer>
+
+  <script>
+    function setLanguage(lang) {
+      var html = document.documentElement;
+      html.setAttribute('lang', lang);
+      html.setAttribute('dir', lang === 'fa' ? 'rtl' : 'ltr');
+      document.getElementById('btn-en').classList.toggle('active', lang === 'en');
+      document.getElementById('btn-fa').classList.toggle('active', lang === 'fa');
+    }
+    function toggleTheme() {
+      var html = document.documentElement;
+      var next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+    }
+  </script>
+</body>
+</html>

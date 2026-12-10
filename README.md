@@ -598,33 +598,3 @@ app/src/main/java/com/example/
 ├── search/         # SearchEngineSelector, WebSearchManager, Tavily/Brave/Bing/Exa/Serper/GoogleCSE/SerpAPI/Perplexity/DDG/Custom
 ├── update/         # GitHubReleaseClient, VersionComparator, DistributionChannelResolver, ApkDownloadAndVerifyManager, AppUpdateManager
 └── ui/             # MainViewModel, HbaRootApp, BidiMarkdownView, UpdateNotificationDialog, ReportContentDialog, DataPrivacySection, PrivacyPolicyScreen
-```
-
-### Build & Test
-
-```bash
-# Run all Unit & Robolectric UI/DB Tests
-gradle :app:testDebugUnitTest
-
-# Build Debug APK (GitHub channel)
-gradle :app:assembleDebug -PDISTRIBUTION_CHANNEL=GITHUB
-
-# Build Release APK for GitHub Releases (includes REQUEST_INSTALL_PACKAGES + SHA-256 verification)
-gradle :app:assembleRelease -PDISTRIBUTION_CHANNEL=GITHUB
-
-# Build Release AAB for Google Play (excludes REQUEST_INSTALL_PACKAGES & GitHub APK self-installer)
-gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
-```
-
-### Additional Documentation
-- [OpenRouter + Free NVIDIA Nemotron Setup (English & فارسی)](docs/OPENROUTER_NEMOTRON_SETUP.md)
-- [Provider & Search Setup Guide](docs/PROVIDER_SETUP.md)
-- [Architecture & API Integration](docs/ARCHITECTURE.md)
-- [Privacy Policy Hosting & Google Play Setup](docs/PRIVACY_POLICY_DEPLOYMENT.md)
-- [Public Privacy Policy HTML Source](privacy-policy/index.html)
-
-### Author
-- **Programmed & Developed by:** Hamed Bazargani
-- **Email:** `Hamed.bazargani@gmail.com`
-
----

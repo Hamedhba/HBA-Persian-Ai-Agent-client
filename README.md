@@ -8,7 +8,6 @@
 
 [![Latest Release](https://img.shields.io/github/v/release/Hamedhba/HBA-Persian-Ai-Agent-client?style=for-the-badge&color=D4AF37&label=LATEST%20RELEASE)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Hamedhba/HBA-Persian-Ai-Agent-client/total?style=for-the-badge&color=208BCE)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
-[![License](https://img.shields.io/github/license/Hamedhba/HBA-Persian-Ai-Agent-client?style=for-the-badge)](LICENSE)
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
 
 **لایسنس نرم‌افزار: [MIT](LICENSE)** · استفاده، ویرایش و بازنشر با رعایت شرایط لایسنس مجاز است.

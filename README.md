@@ -50,175 +50,6 @@ Start here — setup guides are available in English and Persian where indicated
 
 ---
 
-<a id="english-documentation"></a>
-## 🇬🇧 English Documentation
-<div align="center">
-
-[![Download APK](https://img.shields.io/badge/Download-Latest%20APK-D4AF37?style=for-the-badge&logo=android&logoColor=black)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest)
-[![All Releases](https://img.shields.io/badge/All-Releases-208BCE?style=for-the-badge&logo=github)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
-[![Setup Guides](https://img.shields.io/badge/Setup-Guides-7B61FF?style=for-the-badge&logo=readthedocs&logoColor=white)](#-guides--documentation)
-
-</div>
-
-**HBA Persian AI Chat** (`com.hba.persianai.chat`) is a native Android AI workspace and extensible AI Agent built with **Kotlin** and **Jetpack Compose (Material 3)**. It combines a Persian-first RTL experience with a complete English LTR interface, intelligent mixed-direction Markdown, multiple AI providers, web search, file and image attachments, deep-reasoning integrations, agent tools, and multi-model comparison.
-
-**Language and direction are handled intelligently:** Persian mode mirrors the app interface to RTL; English mode uses LTR. Inside messages, the renderer detects each text block and keeps Persian prose RTL while preserving English technical content, URLs, commands, numbers, and code in LTR. This prevents the common direction and punctuation problems found in mixed Persian-English conversations.
-
-> **Implementation Note:** Implemented natively in Kotlin + Jetpack Compose (`AGP 9.1.1`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`, Room SQLite v4, OkHttp SSE, Jetpack DataStore, Kotlin Coroutines & Flow). Automated GitHub Actions CI builds & tests are configured in `.github/workflows/android-apk.yml`.
-
----
-
-### Complete Feature Overview
-
-#### 1. Brand Identity, Adaptive Icon & Responsive UI
-- **Obsidian Black (`#090909`) & Brushed Gold (`#D4AF37`)** design system; **Light theme** enabled by default with **Dark Obsidian & Gold** mode switchable in Settings.
-- Custom adaptive Android launcher icon (`ic_launcher` & `ic_launcher_round`) featuring a geometric **HBA** AI agent emblem without text clutter, paired with density-specific assets (`mdpi`–`xxxhdpi`).
-- **Phone & Tablet Adaptive Layouts**:
-  - **Phones**: Clean `ModalNavigationDrawer` dedicated to **Projects**, **Search Conversations**, **Pinned Chats**, and **Chat History**, with a single compact footer (`Chat`, `Compare`, `Settings`).
-  - **Tablets (`>= 840dp`)**: Slim `NavigationRail` + persistent **Projects & Conversations Sidebar** alongside the active workspace.
-- **Settings Workspace Hub**: Providers, Models, Agent Engine, Usage Analytics, Compare, and Web Search & Search APIs are neatly organized inside **Settings** so the chat drawer remains tall and clutter-free.
-
-#### 2. Complete Bilingual EN / FA & Mixed-Direction (Bidi) Engine
-- Instant runtime switching between **English** and **Persian (فارسی)** in Settings without restarting the app.
-- Full RTL layout mirroring when Persian is selected (navigation drawer, top bars, cards, chat bubbles, menus, dialogs, and forms).
-- Bundled local fonts: **Vazirmatn** (Persian/Arabic), **Plus Jakarta Sans** (Latin UI), and **JetBrains Mono** (code, IDs, URLs).
-- **Intelligent Per-Block & Token-Level Bidi Engine (`BidiTextProcessor` & `BidiMarkdownView`)**:
-  - Detects paragraph/list/table direction automatically.
-  - Wraps URLs, commands, IP addresses, version numbers, file paths, and technical expressions inside Persian sentences with Unicode LRI/PDI isolates (`\u2066...\u2069`), e.g.: `"برای نصب Nginx روی Ubuntu 24.04 از دستور apt استفاده کن."`
-  - Renders fenced code blocks strictly **LTR** with syntax highlighting and one-tap **Copy Code**.
-
-#### 3. Projects, Persistent History & Conversation Continuity
-- **Projects**: Create, rename, edit descriptions, and delete **Projects** right from the drawer/sidebar; filter conversations by project (`All Chats` or specific project), see per-project chat counts, and move any conversation between projects (deleting a project safely unassigns its chats without deleting messages).
-- **Full History Continuity**: Reopen, search, pin/unpin, rename, edit & resend user turns, regenerate assistant turns, clear messages, and export/import single chats or full backups in JSON.
-
-#### 4. Multi-Provider AI Architecture & Full Model Discovery
-Independent protocol connectors implementing `AiProviderConnector` with real HTTP requests and SSE streaming:
-- **OpenAI** (`https://api.openai.com/v1`) — Streaming, `/models`, Vision, Tool calling, `reasoning_effort`, `search-preview`
-- **Anthropic Claude** (`https://api.anthropic.com/v1`) — Messages SSE, `/models`, Vision, PDF `document` blocks, Extended Thinking (`thinking.budget_tokens`), native `web_search_20250305` tool
-- **Google Gemini** (`https://generativelanguage.googleapis.com/v1beta`) — `streamGenerateContent?alt=sse`, `/models`, Vision, PDF inline data, `thinkingConfig`, native `google_search` grounding with citations
-- **DeepSeek** (`https://api.deepseek.com/v1`) — `deepseek-chat` & `deepseek-reasoner` with collapsible public `reasoning_content`
-- **OpenRouter** (`https://openrouter.ai/api/v1`) — Full live model catalog with pricing/capability metadata & reasoning support
-- **9Router** — Dedicated configurable profile with editable Base URL, API key vault, and OpenAI-compatible discovery/streaming
-- **Cohere v2** (`https://api.cohere.com/v2`), **Groq**, **Mistral AI**, **xAI / Grok**, **Together AI**, **Fireworks AI**, **Perplexity**, **Ollama** (`http://localhost:11434/v1`), **LM Studio** (`http://localhost:1234/v1`), and unlimited **Custom Providers**
-- **Full Model Selection & Provider Defaults**:
-  - Expand **all** discovered models inside each provider card (with search) and save any model as that provider's **Default Model**.
-  - In-chat **Quick Model Selector** displays **all** enabled providers and **all** models with live search and provider filter chips (no truncation).
-
-#### 5. Advanced Multi-File Attachments, Camera & Document Extraction
-- **Multi-Source Attach Menu**:
-  - **Camera Capture (`TakePicture`)**: Zero-permission system camera capture via `FileProvider` (`file_paths.xml`).
-  - **Gallery Multi-Select (`PickMultipleVisualMedia`)**: Zero-storage-permission photo picker supporting multiple images at once.
-  - **Multi-Document & Code Picker (`OpenMultipleDocuments`)**: Attach up to 8 files per message.
-- **Pre-Send Previews & Guardrails**: Displays image thumbnails, file name, format badge, formatted size (`KB`/`MB`), extraction warnings, and individual remove buttons.
-- **Supported Formats & Fallbacks**:
-  - **Images**: Auto-scaled cleanly (max 1440px, 18 MB guard) and sent natively to vision-capable models (with an explicit warning if the selected model lacks vision).
-  - **PDF**: Sent inline as native binary/document blocks (up to 4 MB) to Gemini & Anthropic, with FlateDecode + literal PDF text extraction fallback for other models and clear notice for scanned PDFs.
-  - **DOCX & XLSX**: Pure-Kotlin `ZipInputStream` + `XmlPullParser` extraction (`word/document.xml`, `xl/sharedStrings.xml`, and `xl/worksheets/sheet*.xml`).
-  - **CSV / TSV, JSON, XML, Markdown, TXT & Source Code** (`.kt`, `.java`, `.py`, `.js`, `.ts`, `.dart`, `.go`, `.rs`, `.c`, `.cpp`, `.sql`, `.html`, `.css`, `.yaml`, etc.).
-  - **Unsupported Binaries & Large Files**: Safe size limits (20 MB document / 18 MB image) and explicit fallback notices; never silently dropped.
-
-#### 6. Modular Web Search & Source Citations
-- **Composer Controls**: Dedicated **Web Search** ON/OFF toggle and **Search Engine Selector** bottom sheet showing live status badges (`Ready`, `Key Required`, `Unavailable`) and one-tap shortcut to **Settings → Web Search & Search APIs**.
-- **Supported Search Providers & Modes**:
-  1. **Automatic** (prioritizes configured keyed engines → custom endpoint → native provider search → DuckDuckGo)
-  2. **Tavily**
-  3. **Brave Search**
-  4. **Exa**
-  5. **Serper**
-  6. **Google Custom Search (Programmable Search JSON API — API Key + `cx` ID)**
-  7. **Bing Search**
-  8. **SerpAPI**
-  9. **Perplexity Search** (`sonar`)
-  10. **DuckDuckGo** (Instant Answer JSON API — works without an API key)
-  11. **AI Provider Web Search** (native search on Gemini `google_search`, Anthropic `web_search_20250305`, Perplexity Sonar, and OpenAI `search-preview`)
-  12. **Custom Search API** (HTTPS JSON gateway such as SearXNG)
-- **Failover, Content Extraction & Citations**:
-  - Optional **multi-engine automatic failover** when a primary search engine fails or returns no results.
-  - Optional readable **HTML excerpt extraction** for the top 3 results (`PageContentFetcher`).
-  - Collapsible **Sources & Citations** card under assistant replies with engine attribution, fallback indicator, clickable URLs (`Open in browser`), snippet/date preview, explicit notice that snippets are unverified external search results, and a **Retry Search** button.
-
-#### 7. Deep Reasoning Mode
-- **Per-Message Controls**: Dedicated **Deep Reasoning** ON/OFF toggle + intensity selector (**Standard**, **High**, **Maximum**) directly in the composer.
-- **Provider Capability Mapping (`ReasoningCapabilityManager`)**:
-  - **OpenAI / OpenRouter** (`o1`, `o3`, `o4`, `gpt-5`): `reasoning_effort` + `max_completion_tokens`
-  - **Anthropic** (`claude-3-7`, `claude-sonnet-4`, `claude-opus-4`, `claude-haiku-4`): `thinking.budget_tokens` with required `temperature = 1.0`
-  - **Google Gemini** (`2.5`, `gemini-3`, `thinking`): `thinkingConfig` (`thinkingBudget`, `includeThoughts = true`)
-  - **DeepSeek** (`deepseek-reasoner`, `deepseek-r1`, `qwq`): fixed reasoning mode exposing public `reasoning_content`
-  - **xAI Grok** (`grok-3-mini`, `grok-4`): `reasoning_effort`
-- **Transparency & Smart Switch**: Shows public summaries when exposed by the provider, never fabricates hidden chain-of-thought, clearly warns when the active model lacks an official reasoning mode, and offers an optional **Auto-switch to reasoning model** setting.
-
-#### 8. Current Time / Device System Clock Context
-- **Per-Message Toggle (Default OFF)** in the composer, plus an optional **Always include device clock context** switch in **Settings**.
-- Captures the **exact send-time device clock** (`DeviceTimeService`): local date, local time, IANA time zone ID, DST-aware UTC offset (`UTC±HH:MM`), UTC ISO-8601 timestamp, locale tag, and **Iranian Jalali (Shamsi) date**.
-- Displayed as a badge on the sent user message and injected into system context with an explicit instruction telling the model this comes from the local device clock and is **not** online-verified.
-
-#### 9. Extensible AI Agent Engine & Multi-Model Comparison
-- **Agent Mode**: Toggle per conversation with **Calculator**, **Date & Persian Jalali Calendar**, **JSON Formatter/Validator**, **Text & Persian Normalizer**, **Attached File Reader**, **HTTPS Request**, **Web Search**, and custom **HTTPS Webhook Tools**, guarded by per-tool permission policies (`Ask`, `Auto`, `Blocked`), iteration/timeout limits, and persistent **Agent Execution Logs**.
-- **Multi-Model Comparison**: Search across **all** models and stream one prompt concurrently to **2–4 models**, then adopt the preferred answer into a chat.
-- **Smart Routing & Usage Analytics**: Manual, Priority Failover, or Cost/Health-Aware routing plus daily/monthly token & cost tracking.
-
-#### 10. Security, Persistence, Google Play Compliance & Developer Info
-- **Android Keystore AES-256-GCM (`AndroidKeyStoreSecureStorage`)**: Encrypts both AI provider keys and search engine credentials at rest.
-- **Room SQLite (`HbaDatabase`, v4 with `MIGRATION_2_3` & `MIGRATION_3_4`)**: Non-destructive schema preserving projects, chats, messages, attachments, citations, search/time/reasoning metadata, models, usage, logs, and content reports.
-- **In-App AI Content Reporting**: Every AI response includes a dedicated Report/Flag action with 9 standard categories, optional explanation, sanitized metadata, duplicate prevention, HTTPS endpoint submission (when configured), and honest local/email fallback when no moderation server exists.
-- **Data & Privacy Management (No Account System)**: Dedicated **Settings → Data & Privacy** workspace clearly distinguishing local storage from external AI/search services, featuring all 7 controls (clear individual conversation, clear all chat history, delete locally stored files/attachments, clear cache, reset preferences, remove saved API keys, and full local data reset).
-- **Bilingual Privacy Policy (In-App & Public Webpage)**: Built-in EN (LTR) / FA (RTL) Privacy Policy viewer plus responsive static HTML5 webpage at `privacy-policy/index.html` and `docs/privacy-policy/index.html`.
-- **Cleartext Guard (`network_security_config.xml`)**: Requires HTTPS for remote servers (HTTP allowed only for `localhost`, `127.0.0.1`, `10.0.2.2`).
-- **In-App Updates & Distribution Channel Separation**:
-  - **GitHub APK Builds (`DISTRIBUTION_CHANNEL=GITHUB`)**: Checks official public GitHub Releases (`https://api.github.com/repos/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest`) with SemVer 2.0.0 comparison, release metadata caching, optional `.sha256` checksum verification, APK package & signing certificate match validation, monotonic `versionCode` check, Android 8+ unknown-sources permission flow, and official `PackageInstaller` (`FileProvider`) handoff.
-  - **Google Play Builds (`DISTRIBUTION_CHANNEL=GOOGLE_PLAY`)**: Automatically omits `REQUEST_INSTALL_PACKAGES` from the merged AAB manifest, disables GitHub APK downloads/installers completely, and routes update prompts to Google Play.
-- **About Section**: English developer credit inside Settings (**Programmed & Developed by Hamed Bazargani** — `Hamed.bazargani@gmail.com`) with live Installed Version, Latest GitHub Version, Update Status, Last Check Time, Check for Updates button, and GitHub links.
-
----
-
-### Project Structure
-
-```text
-app/src/main/java/com/example/
-├── agent/          # AgentEngine & ToolRegistry (Calculator, Jalali Date, JSON, Text, Web, Webhook)
-├── chat/           # ChatContextBuilder (System Prompt + Device Time + Web Search + Attachment notes)
-├── core/           # AndroidKeyStoreSecureStorage, UrlValidator, AttachmentManager, ImageAttachmentService, FileExtractionService, DeviceTimeService
-├── data/           # Room Entities, AppDao, HbaDatabase (v4), SettingsDataStore, AppRepository, ChatExportImportManager
-├── domain/         # Domain models, SearchEngineId, ReasoningConfiguration, ComplianceModels, UpdateModels, StreamEvent
-├── localization/   # AppLanguage, AppStrings (EN/FA), ComplianceStrings (EN/FA), UpdateStrings (EN/FA), BidiTextProcessor
-├── providers/      # OpenAiCompatibleConnector, AnthropicConnector, GeminiConnector, CohereConnector
-├── reasoning/      # ReasoningCapabilityManager & smart reasoning model selector
-├── reporting/      # ContentReportService (HTTPS validation, duplicate guard, honest no-backend handling)
-├── routing/        # SmartProviderRouter (Manual, Priority Failover, Cost/Health Aware)
-├── search/         # SearchEngineSelector, WebSearchManager, Tavily/Brave/Bing/Exa/Serper/GoogleCSE/SerpAPI/Perplexity/DDG/Custom
-├── update/         # GitHubReleaseClient, VersionComparator, DistributionChannelResolver, ApkDownloadAndVerifyManager, AppUpdateManager
-└── ui/             # MainViewModel, HbaRootApp, BidiMarkdownView, UpdateNotificationDialog, ReportContentDialog, DataPrivacySection, PrivacyPolicyScreen
-```
-
-### Build & Test
-
-```bash
-# Run all Unit & Robolectric UI/DB Tests
-gradle :app:testDebugUnitTest
-
-# Build Debug APK (GitHub channel)
-gradle :app:assembleDebug -PDISTRIBUTION_CHANNEL=GITHUB
-
-# Build Release APK for GitHub Releases (includes REQUEST_INSTALL_PACKAGES + SHA-256 verification)
-gradle :app:assembleRelease -PDISTRIBUTION_CHANNEL=GITHUB
-
-# Build Release AAB for Google Play (excludes REQUEST_INSTALL_PACKAGES & GitHub APK self-installer)
-gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
-```
-
-### Additional Documentation
-- [OpenRouter + Free NVIDIA Nemotron Setup (English & فارسی)](docs/OPENROUTER_NEMOTRON_SETUP.md)
-- [Provider & Search Setup Guide](docs/PROVIDER_SETUP.md)
-- [Architecture & API Integration](docs/ARCHITECTURE.md)
-- [Privacy Policy Hosting & Google Play Setup](docs/PRIVACY_POLICY_DEPLOYMENT.md)
-- [Public Privacy Policy HTML Source](privacy-policy/index.html)
-
-### Author
-- **Programmed & Developed by:** Hamed Bazargani
-- **Email:** `Hamed.bazargani@gmail.com`
-
----
-
 <a id="persian-documentation"></a>
 <div dir="rtl" align="right">
 
@@ -228,9 +59,9 @@ gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
 
 ### دستیار هوشمند اندروید؛ فارسی‌محور، چندمدلی و مجهز به عامل هوشمند
 
-[![دانلود آخرین نسخه APK](https://img.shields.io/badge/دانلود-آخرین%20نسخه%20APK-D4AF37?style=for-the-badge&logo=android&logoColor=black)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest)
-[![همه نسخه‌ها](https://img.shields.io/badge/مشاهده-تمام%20نسخه‌ها-208BCE?style=for-the-badge&logo=github)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
-[![راهنمای راه‌اندازی](https://img.shields.io/badge/آموزش‌ها-راهنمای%20اتصال-7B61FF?style=for-the-badge)](#-راهنماها-و-مستندات)
+[![Downloads](https://img.shields.io/github/downloads/Hamedhba/HBA-Persian-Ai-Agent-client/total?style=for-the-badge&label=DOWNLOADS&color=208BCE)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
+
+[دانلود آخرین نسخه APK](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest) · [مشاهده همه نسخه‌ها](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases) · [راهنماها و آموزش‌ها](#-راهنماها-و-مستندات)
 
 </div>
 
@@ -420,3 +251,174 @@ gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
 - **ایمیل:** `Hamed.bazargani@gmail.com`
 
 </div>
+
+---
+
+<a id="english-documentation"></a>
+## 🇬🇧 English Documentation
+<div align="center">
+
+[![Download APK](https://img.shields.io/badge/Download-Latest%20APK-D4AF37?style=for-the-badge&logo=android&logoColor=black)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest)
+[![All Releases](https://img.shields.io/badge/All-Releases-208BCE?style=for-the-badge&logo=github)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
+[![Setup Guides](https://img.shields.io/badge/Setup-Guides-7B61FF?style=for-the-badge&logo=readthedocs&logoColor=white)](#-guides--documentation)
+
+</div>
+
+**HBA Persian AI Chat** (`com.hba.persianai.chat`) is a native Android AI workspace and extensible AI Agent built with **Kotlin** and **Jetpack Compose (Material 3)**. It combines a Persian-first RTL experience with a complete English LTR interface, intelligent mixed-direction Markdown, multiple AI providers, web search, file and image attachments, deep-reasoning integrations, agent tools, and multi-model comparison.
+
+**Language and direction are handled intelligently:** Persian mode mirrors the app interface to RTL; English mode uses LTR. Inside messages, the renderer detects each text block and keeps Persian prose RTL while preserving English technical content, URLs, commands, numbers, and code in LTR. This prevents the common direction and punctuation problems found in mixed Persian-English conversations.
+
+> **Implementation Note:** Implemented natively in Kotlin + Jetpack Compose (`AGP 9.1.1`, `compileSdk 36`, `targetSdk 36`, `minSdk 24`, Room SQLite v4, OkHttp SSE, Jetpack DataStore, Kotlin Coroutines & Flow). Automated GitHub Actions CI builds & tests are configured in `.github/workflows/android-apk.yml`.
+
+---
+
+### Complete Feature Overview
+
+#### 1. Brand Identity, Adaptive Icon & Responsive UI
+- **Obsidian Black (`#090909`) & Brushed Gold (`#D4AF37`)** design system; **Light theme** enabled by default with **Dark Obsidian & Gold** mode switchable in Settings.
+- Custom adaptive Android launcher icon (`ic_launcher` & `ic_launcher_round`) featuring a geometric **HBA** AI agent emblem without text clutter, paired with density-specific assets (`mdpi`–`xxxhdpi`).
+- **Phone & Tablet Adaptive Layouts**:
+  - **Phones**: Clean `ModalNavigationDrawer` dedicated to **Projects**, **Search Conversations**, **Pinned Chats**, and **Chat History**, with a single compact footer (`Chat`, `Compare`, `Settings`).
+  - **Tablets (`>= 840dp`)**: Slim `NavigationRail` + persistent **Projects & Conversations Sidebar** alongside the active workspace.
+- **Settings Workspace Hub**: Providers, Models, Agent Engine, Usage Analytics, Compare, and Web Search & Search APIs are neatly organized inside **Settings** so the chat drawer remains tall and clutter-free.
+
+#### 2. Complete Bilingual EN / FA & Mixed-Direction (Bidi) Engine
+- Instant runtime switching between **English** and **Persian (فارسی)** in Settings without restarting the app.
+- Full RTL layout mirroring when Persian is selected (navigation drawer, top bars, cards, chat bubbles, menus, dialogs, and forms).
+- Bundled local fonts: **Vazirmatn** (Persian/Arabic), **Plus Jakarta Sans** (Latin UI), and **JetBrains Mono** (code, IDs, URLs).
+- **Intelligent Per-Block & Token-Level Bidi Engine (`BidiTextProcessor` & `BidiMarkdownView`)**:
+  - Detects paragraph/list/table direction automatically.
+  - Wraps URLs, commands, IP addresses, version numbers, file paths, and technical expressions inside Persian sentences with Unicode LRI/PDI isolates (`\u2066...\u2069`), e.g.: `"برای نصب Nginx روی Ubuntu 24.04 از دستور apt استفاده کن."`
+  - Renders fenced code blocks strictly **LTR** with syntax highlighting and one-tap **Copy Code**.
+
+#### 3. Projects, Persistent History & Conversation Continuity
+- **Projects**: Create, rename, edit descriptions, and delete **Projects** right from the drawer/sidebar; filter conversations by project (`All Chats` or specific project), see per-project chat counts, and move any conversation between projects (deleting a project safely unassigns its chats without deleting messages).
+- **Full History Continuity**: Reopen, search, pin/unpin, rename, edit & resend user turns, regenerate assistant turns, clear messages, and export/import single chats or full backups in JSON.
+
+#### 4. Multi-Provider AI Architecture & Full Model Discovery
+Independent protocol connectors implementing `AiProviderConnector` with real HTTP requests and SSE streaming:
+- **OpenAI** (`https://api.openai.com/v1`) — Streaming, `/models`, Vision, Tool calling, `reasoning_effort`, `search-preview`
+- **Anthropic Claude** (`https://api.anthropic.com/v1`) — Messages SSE, `/models`, Vision, PDF `document` blocks, Extended Thinking (`thinking.budget_tokens`), native `web_search_20250305` tool
+- **Google Gemini** (`https://generativelanguage.googleapis.com/v1beta`) — `streamGenerateContent?alt=sse`, `/models`, Vision, PDF inline data, `thinkingConfig`, native `google_search` grounding with citations
+- **DeepSeek** (`https://api.deepseek.com/v1`) — `deepseek-chat` & `deepseek-reasoner` with collapsible public `reasoning_content`
+- **OpenRouter** (`https://openrouter.ai/api/v1`) — Full live model catalog with pricing/capability metadata & reasoning support
+- **9Router** — Dedicated configurable profile with editable Base URL, API key vault, and OpenAI-compatible discovery/streaming
+- **Cohere v2** (`https://api.cohere.com/v2`), **Groq**, **Mistral AI**, **xAI / Grok**, **Together AI**, **Fireworks AI**, **Perplexity**, **Ollama** (`http://localhost:11434/v1`), **LM Studio** (`http://localhost:1234/v1`), and unlimited **Custom Providers**
+- **Full Model Selection & Provider Defaults**:
+  - Expand **all** discovered models inside each provider card (with search) and save any model as that provider's **Default Model**.
+  - In-chat **Quick Model Selector** displays **all** enabled providers and **all** models with live search and provider filter chips (no truncation).
+
+#### 5. Advanced Multi-File Attachments, Camera & Document Extraction
+- **Multi-Source Attach Menu**:
+  - **Camera Capture (`TakePicture`)**: Zero-permission system camera capture via `FileProvider` (`file_paths.xml`).
+  - **Gallery Multi-Select (`PickMultipleVisualMedia`)**: Zero-storage-permission photo picker supporting multiple images at once.
+  - **Multi-Document & Code Picker (`OpenMultipleDocuments`)**: Attach up to 8 files per message.
+- **Pre-Send Previews & Guardrails**: Displays image thumbnails, file name, format badge, formatted size (`KB`/`MB`), extraction warnings, and individual remove buttons.
+- **Supported Formats & Fallbacks**:
+  - **Images**: Auto-scaled cleanly (max 1440px, 18 MB guard) and sent natively to vision-capable models (with an explicit warning if the selected model lacks vision).
+  - **PDF**: Sent inline as native binary/document blocks (up to 4 MB) to Gemini & Anthropic, with FlateDecode + literal PDF text extraction fallback for other models and clear notice for scanned PDFs.
+  - **DOCX & XLSX**: Pure-Kotlin `ZipInputStream` + `XmlPullParser` extraction (`word/document.xml`, `xl/sharedStrings.xml`, and `xl/worksheets/sheet*.xml`).
+  - **CSV / TSV, JSON, XML, Markdown, TXT & Source Code** (`.kt`, `.java`, `.py`, `.js`, `.ts`, `.dart`, `.go`, `.rs`, `.c`, `.cpp`, `.sql`, `.html`, `.css`, `.yaml`, etc.).
+  - **Unsupported Binaries & Large Files**: Safe size limits (20 MB document / 18 MB image) and explicit fallback notices; never silently dropped.
+
+#### 6. Modular Web Search & Source Citations
+- **Composer Controls**: Dedicated **Web Search** ON/OFF toggle and **Search Engine Selector** bottom sheet showing live status badges (`Ready`, `Key Required`, `Unavailable`) and one-tap shortcut to **Settings → Web Search & Search APIs**.
+- **Supported Search Providers & Modes**:
+  1. **Automatic** (prioritizes configured keyed engines → custom endpoint → native provider search → DuckDuckGo)
+  2. **Tavily**
+  3. **Brave Search**
+  4. **Exa**
+  5. **Serper**
+  6. **Google Custom Search (Programmable Search JSON API — API Key + `cx` ID)**
+  7. **Bing Search**
+  8. **SerpAPI**
+  9. **Perplexity Search** (`sonar`)
+  10. **DuckDuckGo** (Instant Answer JSON API — works without an API key)
+  11. **AI Provider Web Search** (native search on Gemini `google_search`, Anthropic `web_search_20250305`, Perplexity Sonar, and OpenAI `search-preview`)
+  12. **Custom Search API** (HTTPS JSON gateway such as SearXNG)
+- **Failover, Content Extraction & Citations**:
+  - Optional **multi-engine automatic failover** when a primary search engine fails or returns no results.
+  - Optional readable **HTML excerpt extraction** for the top 3 results (`PageContentFetcher`).
+  - Collapsible **Sources & Citations** card under assistant replies with engine attribution, fallback indicator, clickable URLs (`Open in browser`), snippet/date preview, explicit notice that snippets are unverified external search results, and a **Retry Search** button.
+
+#### 7. Deep Reasoning Mode
+- **Per-Message Controls**: Dedicated **Deep Reasoning** ON/OFF toggle + intensity selector (**Standard**, **High**, **Maximum**) directly in the composer.
+- **Provider Capability Mapping (`ReasoningCapabilityManager`)**:
+  - **OpenAI / OpenRouter** (`o1`, `o3`, `o4`, `gpt-5`): `reasoning_effort` + `max_completion_tokens`
+  - **Anthropic** (`claude-3-7`, `claude-sonnet-4`, `claude-opus-4`, `claude-haiku-4`): `thinking.budget_tokens` with required `temperature = 1.0`
+  - **Google Gemini** (`2.5`, `gemini-3`, `thinking`): `thinkingConfig` (`thinkingBudget`, `includeThoughts = true`)
+  - **DeepSeek** (`deepseek-reasoner`, `deepseek-r1`, `qwq`): fixed reasoning mode exposing public `reasoning_content`
+  - **xAI Grok** (`grok-3-mini`, `grok-4`): `reasoning_effort`
+- **Transparency & Smart Switch**: Shows public summaries when exposed by the provider, never fabricates hidden chain-of-thought, clearly warns when the active model lacks an official reasoning mode, and offers an optional **Auto-switch to reasoning model** setting.
+
+#### 8. Current Time / Device System Clock Context
+- **Per-Message Toggle (Default OFF)** in the composer, plus an optional **Always include device clock context** switch in **Settings**.
+- Captures the **exact send-time device clock** (`DeviceTimeService`): local date, local time, IANA time zone ID, DST-aware UTC offset (`UTC±HH:MM`), UTC ISO-8601 timestamp, locale tag, and **Iranian Jalali (Shamsi) date**.
+- Displayed as a badge on the sent user message and injected into system context with an explicit instruction telling the model this comes from the local device clock and is **not** online-verified.
+
+#### 9. Extensible AI Agent Engine & Multi-Model Comparison
+- **Agent Mode**: Toggle per conversation with **Calculator**, **Date & Persian Jalali Calendar**, **JSON Formatter/Validator**, **Text & Persian Normalizer**, **Attached File Reader**, **HTTPS Request**, **Web Search**, and custom **HTTPS Webhook Tools**, guarded by per-tool permission policies (`Ask`, `Auto`, `Blocked`), iteration/timeout limits, and persistent **Agent Execution Logs**.
+- **Multi-Model Comparison**: Search across **all** models and stream one prompt concurrently to **2–4 models**, then adopt the preferred answer into a chat.
+- **Smart Routing & Usage Analytics**: Manual, Priority Failover, or Cost/Health-Aware routing plus daily/monthly token & cost tracking.
+
+#### 10. Security, Persistence, Google Play Compliance & Developer Info
+- **Android Keystore AES-256-GCM (`AndroidKeyStoreSecureStorage`)**: Encrypts both AI provider keys and search engine credentials at rest.
+- **Room SQLite (`HbaDatabase`, v4 with `MIGRATION_2_3` & `MIGRATION_3_4`)**: Non-destructive schema preserving projects, chats, messages, attachments, citations, search/time/reasoning metadata, models, usage, logs, and content reports.
+- **In-App AI Content Reporting**: Every AI response includes a dedicated Report/Flag action with 9 standard categories, optional explanation, sanitized metadata, duplicate prevention, HTTPS endpoint submission (when configured), and honest local/email fallback when no moderation server exists.
+- **Data & Privacy Management (No Account System)**: Dedicated **Settings → Data & Privacy** workspace clearly distinguishing local storage from external AI/search services, featuring all 7 controls (clear individual conversation, clear all chat history, delete locally stored files/attachments, clear cache, reset preferences, remove saved API keys, and full local data reset).
+- **Bilingual Privacy Policy (In-App & Public Webpage)**: Built-in EN (LTR) / FA (RTL) Privacy Policy viewer plus responsive static HTML5 webpage at `privacy-policy/index.html` and `docs/privacy-policy/index.html`.
+- **Cleartext Guard (`network_security_config.xml`)**: Requires HTTPS for remote servers (HTTP allowed only for `localhost`, `127.0.0.1`, `10.0.2.2`).
+- **In-App Updates & Distribution Channel Separation**:
+  - **GitHub APK Builds (`DISTRIBUTION_CHANNEL=GITHUB`)**: Checks official public GitHub Releases (`https://api.github.com/repos/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest`) with SemVer 2.0.0 comparison, release metadata caching, optional `.sha256` checksum verification, APK package & signing certificate match validation, monotonic `versionCode` check, Android 8+ unknown-sources permission flow, and official `PackageInstaller` (`FileProvider`) handoff.
+  - **Google Play Builds (`DISTRIBUTION_CHANNEL=GOOGLE_PLAY`)**: Automatically omits `REQUEST_INSTALL_PACKAGES` from the merged AAB manifest, disables GitHub APK downloads/installers completely, and routes update prompts to Google Play.
+- **About Section**: English developer credit inside Settings (**Programmed & Developed by Hamed Bazargani** — `Hamed.bazargani@gmail.com`) with live Installed Version, Latest GitHub Version, Update Status, Last Check Time, Check for Updates button, and GitHub links.
+
+---
+
+### Project Structure
+
+```text
+app/src/main/java/com/example/
+├── agent/          # AgentEngine & ToolRegistry (Calculator, Jalali Date, JSON, Text, Web, Webhook)
+├── chat/           # ChatContextBuilder (System Prompt + Device Time + Web Search + Attachment notes)
+├── core/           # AndroidKeyStoreSecureStorage, UrlValidator, AttachmentManager, ImageAttachmentService, FileExtractionService, DeviceTimeService
+├── data/           # Room Entities, AppDao, HbaDatabase (v4), SettingsDataStore, AppRepository, ChatExportImportManager
+├── domain/         # Domain models, SearchEngineId, ReasoningConfiguration, ComplianceModels, UpdateModels, StreamEvent
+├── localization/   # AppLanguage, AppStrings (EN/FA), ComplianceStrings (EN/FA), UpdateStrings (EN/FA), BidiTextProcessor
+├── providers/      # OpenAiCompatibleConnector, AnthropicConnector, GeminiConnector, CohereConnector
+├── reasoning/      # ReasoningCapabilityManager & smart reasoning model selector
+├── reporting/      # ContentReportService (HTTPS validation, duplicate guard, honest no-backend handling)
+├── routing/        # SmartProviderRouter (Manual, Priority Failover, Cost/Health Aware)
+├── search/         # SearchEngineSelector, WebSearchManager, Tavily/Brave/Bing/Exa/Serper/GoogleCSE/SerpAPI/Perplexity/DDG/Custom
+├── update/         # GitHubReleaseClient, VersionComparator, DistributionChannelResolver, ApkDownloadAndVerifyManager, AppUpdateManager
+└── ui/             # MainViewModel, HbaRootApp, BidiMarkdownView, UpdateNotificationDialog, ReportContentDialog, DataPrivacySection, PrivacyPolicyScreen
+```
+
+### Build & Test
+
+```bash
+# Run all Unit & Robolectric UI/DB Tests
+gradle :app:testDebugUnitTest
+
+# Build Debug APK (GitHub channel)
+gradle :app:assembleDebug -PDISTRIBUTION_CHANNEL=GITHUB
+
+# Build Release APK for GitHub Releases (includes REQUEST_INSTALL_PACKAGES + SHA-256 verification)
+gradle :app:assembleRelease -PDISTRIBUTION_CHANNEL=GITHUB
+
+# Build Release AAB for Google Play (excludes REQUEST_INSTALL_PACKAGES & GitHub APK self-installer)
+gradle :app:bundleRelease -PDISTRIBUTION_CHANNEL=GOOGLE_PLAY
+```
+
+### Additional Documentation
+- [OpenRouter + Free NVIDIA Nemotron Setup (English & فارسی)](docs/OPENROUTER_NEMOTRON_SETUP.md)
+- [Provider & Search Setup Guide](docs/PROVIDER_SETUP.md)
+- [Architecture & API Integration](docs/ARCHITECTURE.md)
+- [Privacy Policy Hosting & Google Play Setup](docs/PRIVACY_POLICY_DEPLOYMENT.md)
+- [Public Privacy Policy HTML Source](privacy-policy/index.html)
+
+### Author
+- **Programmed & Developed by:** Hamed Bazargani
+- **Email:** `Hamed.bazargani@gmail.com`
+
+---

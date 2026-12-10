@@ -2,16 +2,16 @@
 
 # HBA Persian AI Chat
 
-### Your AI Workspace. Persian-First. Provider-Flexible.
+### فضای کار هوش مصنوعی شما؛ فارسی‌محور و منعطف در انتخاب سرویس‌دهنده.
 
-**A powerful Android AI chat client and extensible AI Agent — with native Persian RTL, English LTR, and intelligent mixed-direction text rendering.**
+**یک دستیار هوش مصنوعی اندرویدی و عامل هوشمند توسعه‌پذیر با رابط فارسی راست‌چین، انگلیسی چپ‌چین و نمایش هوشمند متن‌های ترکیبی.**
 
 [![Latest Release](https://img.shields.io/github/v/release/Hamedhba/HBA-Persian-Ai-Agent-client?style=for-the-badge&color=D4AF37&label=LATEST%20RELEASE)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Hamedhba/HBA-Persian-Ai-Agent-client/total?style=for-the-badge&color=208BCE)](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases)
 [![License](https://img.shields.io/github/license/Hamedhba/HBA-Persian-Ai-Agent-client?style=for-the-badge)](LICENSE)
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
 
-[ **⬇ DOWNLOAD LATEST APK** ](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest) · [ **📚 SETUP GUIDES** ](#-guides--documentation) · [ **✨ FEATURES** ](#-what-makes-hba-different) · [ **🇮🇷 فارسی** ](#-مستندات-فارسی)
+[ **دانلود آخرین APK** ](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest) · [ **راهنماها و آموزش‌ها** ](#-راهنماها-و-مستندات) · [ **امکانات برنامه** ](#-امکانات-برجسته-hba) · [ **English** ](#english-documentation)
 
 </div>
 

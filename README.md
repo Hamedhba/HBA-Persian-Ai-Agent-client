@@ -11,6 +11,8 @@
 [![License](https://img.shields.io/github/license/Hamedhba/HBA-Persian-Ai-Agent-client?style=for-the-badge)](LICENSE)
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://www.android.com/)
 
+**لایسنس نرم‌افزار: [MIT](LICENSE)** · استفاده، ویرایش و بازنشر با رعایت شرایط لایسنس مجاز است.
+
 [ **دانلود آخرین APK** ](https://github.com/Hamedhba/HBA-Persian-Ai-Agent-client/releases/latest) · [ **راهنماها و آموزش‌ها** ](#-راهنماها-و-مستندات) · [ **امکانات برنامه** ](#-امکانات-برجسته-hba) · [ **English** ](#english-documentation)
 
 </div>

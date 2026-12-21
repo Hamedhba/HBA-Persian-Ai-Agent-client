@@ -257,7 +257,7 @@ val EnglishComplianceStrings = ComplianceStrings(
         PrivacyPolicySection(
             id = "E",
             title = "E. Data Security",
-            body = "• Transport Security: Global network security configuration enforces HTTPS for all remote servers (cleartext HTTP is restricted strictly to local loopback addresses localhost, 127.0.0.1, and 10.0.2.2).\n" +
+            body = "• Transport Security: HTTPS connections use full system TLS certificate validation without custom trust bypasses. Cleartext HTTP is permitted so user-configured local, LAN, or custom HTTP AI provider endpoints can connect; HTTPS is strongly recommended for remote servers.\n" +
                 "• Credential Encryption: API keys are encrypted via Android Keystore AES-256-GCM, masked in UI fields, redacted from diagnostic logs/headers, and never stored in SharedPreferences.\n" +
                 "• Least-Privilege Permissions: Only INTERNET and ACCESS_NETWORK_STATE are declared; media/file access uses Android's zero-permission Photo Picker, Storage Access Framework, and FileProvider.\n" +
                 "• Security Limitation: Client-side device storage relies on Android sandboxing and Keystore hardware/OS guarantees; no mobile app can provide absolute protection on a compromised or rooted device."
@@ -437,7 +437,7 @@ val PersianComplianceStrings = ComplianceStrings(
         PrivacyPolicySection(
             id = "E",
             title = "هـ) امنیت داده‌ها",
-            body = "• امنیت انتقال: پیکربندی امنیت شبکه (`network_security_config.xml`) استفاده از HTTPS را برای تمام سرورهای راه دور اجباری کرده است (HTTP فقط برای آدرس‌های محلی `localhost`، `127.0.0.1` و `10.0.2.2` مجاز است).\n" +
+            body = "• امنیت انتقال: اتصال‌های HTTPS با اعتبارسنجی کامل گواهی TLS سیستم‌عامل برقرار می‌شوند و هیچ‌گونه دور زدن امنیتی اعمال نشده است. پشتیبانی از HTTP برای نشانی‌های ارائه‌دهنده هوش مصنوعی محلی، شبکه داخلی یا سفارشی کاربر فعال است؛ برای سرورهای راه دور استفاده از HTTPS قویاً توصیه می‌شود.\n" +
                 "• حفاظت از کلیدهای محرمانه: کلیدهای API در Android Keystore با AES-256-GCM رمزنگاری می‌شوند، در رابط کاربری پوشانده می‌شوند و از گزارش‌ها حذف می‌گردند.\n" +
                 "• کمینه‌سازی مجوزها: برنامه تنها مجوزهای `INTERNET` و `ACCESS_NETWORK_STATE` را دارد و از Photo Picker و Storage Access Framework بدون مجوز ذخیره‌سازی گسترده استفاده می‌کند.\n" +
                 "• محدودیت امنیتی: امنیت ذخیره‌سازی محلی متکی بر سندباکس اندروید و Keystore است و در دستگاه‌های روت‌شده یا آلوده مصونیت مطلق قابل تضمین نیست."

@@ -29,7 +29,7 @@ class AnthropicConnector(
 ) : AiProviderConnector {
 
     override fun streamChat(request: ChatRequest): Flow<StreamEvent> {
-        val baseUrl = UrlValidator.normalizeBaseUrl(request.provider.baseUrl)
+        val baseUrl = UrlValidator.normalizeProviderBaseUrl(request.provider.baseUrl)
         val url = "$baseUrl/messages"
 
         val headers = linkedMapOf(
@@ -134,7 +134,7 @@ class AnthropicConnector(
     }
 
     override suspend fun fetchModels(provider: ProviderConfig, apiKey: String?): List<AiModelInfo> {
-        val baseUrl = UrlValidator.normalizeBaseUrl(provider.baseUrl)
+        val baseUrl = UrlValidator.normalizeProviderBaseUrl(provider.baseUrl)
         val url = "$baseUrl/models"
         val headers = linkedMapOf(
             "x-api-key" to apiKey.orEmpty().trim(),

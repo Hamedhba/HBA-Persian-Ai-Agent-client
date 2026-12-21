@@ -25,7 +25,7 @@ class CohereConnector(
 ) : AiProviderConnector {
 
     override fun streamChat(request: ChatRequest): Flow<StreamEvent> {
-        val baseUrl = UrlValidator.normalizeBaseUrl(request.provider.baseUrl)
+        val baseUrl = UrlValidator.normalizeProviderBaseUrl(request.provider.baseUrl)
         val url = "$baseUrl/v2/chat"
 
         val headers = linkedMapOf(
@@ -110,7 +110,7 @@ class CohereConnector(
     }
 
     override suspend fun fetchModels(provider: ProviderConfig, apiKey: String?): List<AiModelInfo> {
-        val baseUrl = UrlValidator.normalizeBaseUrl(provider.baseUrl)
+        val baseUrl = UrlValidator.normalizeProviderBaseUrl(provider.baseUrl)
         val url = "$baseUrl/v1/models"
         val headers = linkedMapOf("Authorization" to "Bearer ${apiKey.orEmpty().trim()}")
         headers.putAll(provider.parsedHeaders())

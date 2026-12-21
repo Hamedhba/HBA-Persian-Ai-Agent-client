@@ -618,7 +618,8 @@ private fun ProviderEditorDialog(
     var temperature by remember { mutableFloatStateOf(initial.temperature) }
     var extraParams by remember { mutableStateOf(initial.extraParamsJson) }
 
-    val urlValid = UrlValidator.isValidEndpointUrl(baseUrl)
+    val normalizedBaseUrl = UrlValidator.normalizeProviderBaseUrl(baseUrl)
+    val urlValid = UrlValidator.isValidProviderUrl(normalizedBaseUrl)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -646,7 +647,7 @@ private fun ProviderEditorDialog(
                         singleLine = true,
                         isError = baseUrl.isNotBlank() && !urlValid,
                         supportingText = if (baseUrl.isNotBlank() && !urlValid) {
-                            { Text(strings.invalidUrlError) }
+                            { Text(strings.invalidProviderUrlError) }
                         } else null,
                         modifier = Modifier.fillMaxWidth().testTag("provider_url_input"),
                     )
@@ -829,7 +830,7 @@ private fun ProviderEditorDialog(
                 onClick = {
                     val updated = initial.copy(
                         name = name.trim().ifBlank { "Custom Provider" },
-                        baseUrl = UrlValidator.normalizeBaseUrl(baseUrl),
+                        baseUrl = UrlValidator.normalizeProviderBaseUrl(baseUrl),
                         protocol = protocol,
                         defaultModel = defaultModel.trim().ifBlank { "default-model" },
                         timeoutSeconds = timeoutStr.toIntOrNull()?.coerceIn(10, 300) ?: 60,

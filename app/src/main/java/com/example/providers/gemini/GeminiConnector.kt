@@ -29,7 +29,7 @@ class GeminiConnector(
 ) : AiProviderConnector {
 
     override fun streamChat(request: ChatRequest): Flow<StreamEvent> {
-        val baseUrl = UrlValidator.normalizeBaseUrl(request.provider.baseUrl)
+        val baseUrl = UrlValidator.normalizeProviderBaseUrl(request.provider.baseUrl)
         val cleanModel = request.modelId.removePrefix("models/")
         val url = "$baseUrl/models/$cleanModel:streamGenerateContent?alt=sse"
 
@@ -137,7 +137,7 @@ class GeminiConnector(
     }
 
     override suspend fun fetchModels(provider: ProviderConfig, apiKey: String?): List<AiModelInfo> {
-        val baseUrl = UrlValidator.normalizeBaseUrl(provider.baseUrl)
+        val baseUrl = UrlValidator.normalizeProviderBaseUrl(provider.baseUrl)
         val url = "$baseUrl/models"
         val headers = linkedMapOf("x-goog-api-key" to apiKey.orEmpty().trim())
         headers.putAll(provider.parsedHeaders())

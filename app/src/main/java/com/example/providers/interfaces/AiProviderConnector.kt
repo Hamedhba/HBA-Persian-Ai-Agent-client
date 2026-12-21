@@ -74,8 +74,8 @@ object SseStreamExecutor {
         onEvent: (eventName: String?, data: String) -> List<StreamEvent>,
         onCompletedWithoutDone: () -> List<StreamEvent> = { listOf(StreamEvent.Completed) },
     ): Flow<StreamEvent> = callbackFlow {
-        if (!UrlValidator.isValidEndpointUrl(url)) {
-            trySend(StreamEvent.Error("Invalid or insecure endpoint URL: $url"))
+        if (!UrlValidator.isValidProviderUrl(url)) {
+            trySend(StreamEvent.Error("Invalid provider endpoint URL (must use http:// or https://): $url"))
             close()
             return@callbackFlow
         }
@@ -182,8 +182,10 @@ object SseStreamExecutor {
         url: String,
         headers: Map<String, String>,
     ): Result<String> = withContext(Dispatchers.IO) {
-        if (!UrlValidator.isValidEndpointUrl(url)) {
-            return@withContext Result.failure(IllegalArgumentException("Invalid or insecure endpoint URL"))
+        if (!UrlValidator.isValidProviderUrl(url)) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Invalid provider endpoint URL (must use http:// or https://): $url")
+            )
         }
         val reqBuilder = Request.Builder().url(url).get()
         headers.forEach { (k, v) -> reqBuilder.header(k, v) }

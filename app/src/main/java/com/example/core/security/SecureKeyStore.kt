@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.io.File
 import java.net.URI
@@ -202,10 +203,53 @@ object UrlValidator {
 
     fun normalizeBaseUrl(rawUrl: String): String = rawUrl.trim().trimEnd('/')
 
+    /**
+     * Validates an AI Provider endpoint URL allowing both HTTP and HTTPS schemes without
+     * rewriting or upgrading the protocol. Rejects non-HTTP(S) schemes, blank hosts,
+     * embedded whitespace, and invalid ports using OkHttp's URL parser.
+     */
+    fun isValidProviderUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.any { it.isWhitespace() }) return false
+        val hasHttpScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        if (!hasHttpScheme) return false
+        val parsed = trimmed.toHttpUrlOrNull() ?: return false
+        val scheme = parsed.scheme.lowercase()
+        return (scheme == "http" || scheme == "https") && parsed.host.isNotBlank()
+    }
+
+    /**
+     * Normalizes an AI Provider base URL while preserving the exact protocol entered by the user.
+     * - Preserves `http://` and `https://` verbatim (never converts HTTP to HTTPS).
+     * - Strips trailing slashes only when a host/path is present after the scheme.
+     * - Defaults to `https://` only when no protocol/scheme is specified.
+     * - Leaves unsupported schemes (e.g., `ftp://`, `ws://`, `javascript:`) untouched so validation rejects them.
+     */
+    fun normalizeProviderBaseUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        val hasHttpScheme = trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        if (hasHttpScheme) {
+            val schemeEnd = trimmed.indexOf("://") + 3
+            val rest = trimmed.substring(schemeEnd)
+            return if (rest.isBlank()) trimmed else trimmed.trimEnd('/')
+        }
+        if (trimmed.startsWith("//")) return trimmed
+        if (EXPLICIT_SCHEME_REGEX.containsMatchIn(trimmed)) return trimmed
+        if (COLON_NON_PORT_SCHEME_REGEX.containsMatchIn(trimmed)) return trimmed
+        return "https://${trimmed.trimEnd('/')}"
+    }
+
     private fun isLocalHost(host: String): Boolean =
         host == "localhost" ||
             host == "127.0.0.1" ||
             host == "10.0.2.2" ||
             host.startsWith("192.168.") ||
             host.startsWith("10.")
+
+    private val EXPLICIT_SCHEME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
+    private val COLON_NON_PORT_SCHEME_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\\d+(?:/|$|\\?|#))")
 }
